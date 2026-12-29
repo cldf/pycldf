@@ -1,23 +1,25 @@
 """
 Functionality to render a Dataset's metadata to a Markdown document.
 """
-import re
 import html
 import pathlib
-from typing import TYPE_CHECKING, Any, Optional
+import re
+from typing import TYPE_CHECKING, Any
 
 from clldutils.misc import slug
 
-from pycldf.util import qname2url
 from pycldf.fileutil import PathType
+from pycldf.util import qname2url
 
-if TYPE_CHECKING:
-    from pycldf import Dataset  # pragma: no cover
+if TYPE_CHECKING:  # pragma: no cover
+    from csvw import Column
+
+    from pycldf import Dataset
 
 __all__ = ['metadata2markdown']
 
 
-def metadata2markdown(ds: 'Dataset', path: PathType, rel_path: Optional[str] = './') -> str:
+def metadata2markdown(ds: 'Dataset', path: PathType, rel_path: str | None = './') -> str:
     """
     Render the metadata of a dataset as markdown.
 
@@ -67,7 +69,7 @@ def _htmlify(obj: Any, rel_path: str, key=None) -> str:
                 url = f'{url}/tree/{tag}'
                 if label == obj['rdf:about']:
                     label = label.split('github.com/')[-1]
-            version = f' {obj.get("dc:created")}' or ''
+            version = f' {obj.get("dc:created")}'
             return f'<a href="{url}">{label} {version}</a>'
 
         items = [
@@ -92,7 +94,7 @@ def _iter_properties(obj, rel_path):
     yield ''
 
 
-def _colrow(col, fks, pk, ds, rel_path):
+def _dt(col: 'Column') -> str:
     dt = f"`{col.datatype.base if col.datatype else 'string'}`"
     if col.datatype:
         if col.datatype.format:
@@ -108,6 +110,10 @@ def _colrow(col, fks, pk, ds, rel_path):
             dt += f'<br>&le; {col.datatype.maximum}'
     if col.separator:
         dt = f'list of {dt} (separated by `{col.separator}`)'
+    return dt
+
+
+def _colrow(col: 'Column', fks, pk, ds, rel_path):
     desc = col.common_props.get('dc:description', '').replace('\n', ' ')
 
     if col.name in pk:
@@ -126,10 +132,10 @@ def _colrow(col, fks, pk, ds, rel_path):
                  f"({rel_path}{ds.properties['dc:source']})")
 
     return ' | '.join([
-        f'[{col.name}]({col.propertyUrl})' if col.propertyUrl else f'`{col.name}`', dt, desc])
+        f'[{col.name}]({col.propertyUrl})' if col.propertyUrl else f'`{col.name}`', _dt(col), desc])
 
 
-def _existing_fname_in_cldf_dir(ds, fname: str) -> Optional[str]:
+def _existing_fname_in_cldf_dir(ds: 'Dataset', fname: str) -> str | None:
     """Returns an existing (possibly zipped) file matching fname."""
     if pathlib.Path(ds.directory).joinpath(fname).exists():
         return fname
@@ -139,7 +145,7 @@ def _existing_fname_in_cldf_dir(ds, fname: str) -> Optional[str]:
     return None
 
 
-def _iter_markdown(ds: 'Dataset', path: pathlib.Path, rel_path: Optional[str] = './'):
+def _iter_markdown(ds: 'Dataset', path: pathlib.Path, rel_path: str | None = './'):
     def file_link(fname):
         return f'[{fname}]({rel_path}{fname})'
 

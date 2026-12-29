@@ -45,17 +45,17 @@ Limitations:
   * ~15secs iterating over ``pycldf.Dataset['ValueTable']``
   * ~35secs iterating over ``pycldf.Dataset.objects('ValueTable')``
 """
-import types
-from typing import TYPE_CHECKING, Optional, Any
+import collections
 import decimal
 import functools
-import collections
+import types
+from typing import TYPE_CHECKING, Any, Optional, Self
 
 import csvw.metadata
 
+from pycldf.sources import Reference
 from pycldf.terms import TERMS, term_uri
 from pycldf.util import DictTuple
-from pycldf.sources import Reference
 
 if TYPE_CHECKING:
     from pycldf import Dataset  # pragma: no cover
@@ -63,7 +63,7 @@ if TYPE_CHECKING:
     from pycldf.media import File  # pragma: no cover
 
 
-def to_json(s: Any) -> str | float | int | None | list | dict:
+def to_json(s: Any) -> str | float | int | list | dict | None:
     """Converts `s` to an object that can be serialized as JSON."""
     if isinstance(s, (list, tuple)):
         return [to_json(ss) for ss in s]
@@ -103,7 +103,7 @@ class Object:  # pylint: disable=too-many-instance-attributes
             v[0]: (k, v[1])
             for k, v in vars(getattr(dataset.readonly_column_names, self.component)).items()
             if v}
-        self._listvalued = set(v[0] for v in cldf_cols.values() if v[1])
+        self._listvalued = {v[0] for v in cldf_cols.values() if v[1]}
         cldf_ = {}
         self.data: collections.OrderedDict[str, Any] = collections.OrderedDict()
         for k, v in row.items():
@@ -113,9 +113,9 @@ class Object:  # pylint: disable=too-many-instance-attributes
                 cldf_[cldf_cols[k][0]] = v
         # Make cldf properties accessible as attributes:
         self.cldf = types.SimpleNamespace(**cldf_)
-        self.dataset: 'Dataset' = dataset
+        self.dataset: Dataset = dataset
         self.id: str = self.cldf.id
-        self.pk: Optional[str] = None
+        self.pk: str | None = None
         t = dataset[self.component_name()]
         if t.tableSchema.primaryKey and len(t.tableSchema.primaryKey) == 1:
             self.pk = self.data[dataset[self.component_name()].tableSchema.primaryKey[0]]
@@ -162,19 +162,19 @@ class Object:  # pylint: disable=too-many-instance-attributes
             return getattr(col, attr).expand(**variables)
         return None  # pragma: no cover
 
-    def aboutUrl(self, col: str = 'id') -> str | None:  # pylint: disable=invalid-name
+    def aboutUrl(self, col: str = 'id') -> str | None:  # noqa: N802
         """
         The table's `aboutUrl` property, expanded with the object's row as context.
         """
         return self._expand_uritemplate('aboutUrl', col)
 
-    def valueUrl(self, col: str = 'id') -> str | None:  # pylint: disable=invalid-name
+    def valueUrl(self, col: str = 'id') -> str | None:  # noqa: N802
         """
         The table's `valueUrl` property, expanded with the object's row as context.
         """
         return self._expand_uritemplate('valueUrl', col)
 
-    def propertyUrl(self, col: str = 'id') -> str | None:  # pylint: disable=invalid-name
+    def propertyUrl(self, col: str = 'id') -> str | None:  # noqa: N802
         """
         The table's `propertyUrl` property, expanded with the object's row as context.
         """
@@ -195,7 +195,7 @@ class Object:  # pylint: disable=too-many-instance-attributes
             multi=True,
         )
 
-    def related(self, relation: str) -> Optional['Object']:
+    def related(self, relation: str) -> Self | None:
         """
         The CLDF ontology specifies several "reference properties". This method returns the first
         related object specified by such a property.
@@ -262,11 +262,11 @@ class _WithParameterMixin:
 
 class Borrowing(Object):  # pylint: disable=C0115
     @property
-    def targetForm(self) -> Object:  # pylint: disable=C0116,C0103
+    def targetForm(self) -> Object:  # noqa: N802
         return self.related('targetFormReference')
 
     @property
-    def sourceForm(self) -> Object:  # pylint: disable=C0116,C0103
+    def sourceForm(self) -> Object:  # noqa: N802
         return self.related('sourceFormReference')
 
 
@@ -298,12 +298,12 @@ class Contribution(Object):  # pylint: disable=C0115
         if self.dataset.module == 'TextCorpus':
             # Return the list of lines, ordered by position.
             for e in self.dataset.objects('ExampleTable'):
-                if e.cldf.contributionReference == self.id:
-                    if not getattr(e.cldf, 'exampleReference', None):
-                        # Not just an alternative translation line.
-                        res.append(e)
+                if (e.cldf.contributionReference == self.id
+                        and not getattr(e.cldf, 'exampleReference', None)):
+                    # Not just an alternative translation line.
+                    res.append(e)
         if res and hasattr(res[0].cldf, 'position'):
-            return sorted(res, key=lambda e: getattr(e.cldf, 'position'))
+            return sorted(res, key=lambda e: e.cldf.position)
         return res
 
 
@@ -315,7 +315,7 @@ class Entry(Object, _WithLanguageMixin):  # pylint: disable=C0115
 
 class Example(Object, _WithLanguageMixin):  # pylint: disable=C0115
     @property
-    def metaLanguage(self):  # pylint: disable=C0116,C0103
+    def metaLanguage(self):  # noqa: N802
         return self.related('metaLanguageReference')
 
     @property
@@ -379,7 +379,7 @@ class Language(Object):
         'MultiPolygon'
     """
     @property
-    def lonlat(self) -> Optional[tuple[decimal.Decimal, decimal.Decimal]]:
+    def lonlat(self) -> tuple[decimal.Decimal, decimal.Decimal] | None:
         """
         :return: (longitude, latitude) pair if coordinates are defined, else `None`.
         """
@@ -388,7 +388,7 @@ class Language(Object):
         return None  # pragma: no cover
 
     @property
-    def as_geojson_feature(self) -> None | dict[str, Any]:
+    def as_geojson_feature(self) -> dict[str, Any] | None:
         """
         `dict` suitable for serialization as GeoJSON Feature object, with the point coordinate as
         geographic data.
@@ -408,14 +408,14 @@ class Language(Object):
         """
         A `pycldf.media.File` object containing information about the speaker area of the language.
         """
-        from pycldf.media import File  # pylint: disable=C0415
+        from pycldf.media import File  # noqa: PLC0415
 
         if getattr(self.cldf, 'speakerArea', None):
             return File.from_dataset(self.dataset, self.related('speakerArea'))
         return None  # pragma: no cover
 
     @functools.cached_property
-    def speaker_area_as_geojson_feature(self) -> Optional[dict[str, Any]]:
+    def speaker_area_as_geojson_feature(self) -> dict[str, Any] | None:
         """
         `dict` suitable for serialization as GeoJSON Feature object, with a speaker area Polygon
         or MultiPolygon as geographic data.
@@ -456,7 +456,7 @@ class Language(Object):
 
 class Media(Object):  # pylint: disable=C0115
     @property
-    def downloadUrl(self):  # pylint: disable=C0116,C0103
+    def downloadUrl(self):  # noqa: N802
         if hasattr(self.cldf, 'downloadUrl'):
             return self.cldf.downloadUrl
         return self.valueUrl()
@@ -472,20 +472,20 @@ class Parameter(Object):
     data and reading it accordingly. See `Value` below.
     """
     @functools.cached_property
-    def columnSpec(self) -> Optional[csvw.metadata.Column]:  # pylint: disable=C0103
+    def columnSpec(self) -> csvw.metadata.Column | None:  # noqa: N802
         """Turns a JSON column specification in a column value into a Column object."""
-        columnSpec = getattr(self.cldf, 'columnSpec', None)  # pylint: disable=C0103
+        columnSpec = getattr(self.cldf, 'columnSpec', None)  # noqa: N806
         if columnSpec:
             return csvw.metadata.Column.fromvalue(columnSpec)
         return None
 
     @functools.cached_property
-    def datatype(self) -> Optional[csvw.metadata.Datatype]:
+    def datatype(self) -> csvw.metadata.Datatype | None:
         """Turns a JSON datatype description in a column value into a Datatype object."""
-        if 'datatype' in self.data \
-                and self.dataset['ParameterTable', 'datatype'].datatype.base == 'json':
-            if self.data['datatype']:
-                return csvw.metadata.Datatype.fromvalue(self.data['datatype'])
+        if ('datatype' in self.data
+                and self.dataset['ParameterTable', 'datatype'].datatype.base == 'json'
+                and self.data['datatype']):
+            return csvw.metadata.Datatype.fromvalue(self.data['datatype'])
         return None
 
     @property

@@ -1,8 +1,8 @@
 """
 Functionality to create schema objects.
 """
-from csvw.metadata import Column, Table
 from clldutils import jsonlib
+from csvw.metadata import Column, Table
 
 from pycldf.terms import TERMS
 from pycldf.util import MD_SUFFIX, pkg_path

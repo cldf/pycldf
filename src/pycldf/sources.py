@@ -1,27 +1,27 @@
 """
 Functionality to handle BibTeX source data of Datasets.
 """
-import re
-import types
-from typing import Optional, Literal
-import pathlib
-import zipfile
-import tempfile
 import collections
+import pathlib
+import re
+import tempfile
+import types
+import zipfile
+from collections.abc import Generator, Iterable, KeysView
+from typing import Literal
 from urllib.error import HTTPError
 from urllib.request import urlopen, urlretrieve
-from collections.abc import Generator, Iterable, KeysView
 
+from clldutils.source import ID_PATTERN
+from clldutils.source import Source as BaseSource
 from csvw.metadata import is_url
 from simplepybtex import database
 from simplepybtex.database.output.bibtex import Writer as BaseWriter
-from clldutils.source import Source as BaseSource
-from clldutils.source import ID_PATTERN
 
-from pycldf.urlutil import update_url
 from pycldf.fileutil import PathType
+from pycldf.urlutil import update_url
 
-__all__ = ['Source', 'Sources', 'Reference']
+__all__ = ['Reference', 'Source', 'Sources']
 
 GLOTTOLOG_ID_PATTERN = re.compile('^[1-9][0-9]*$')
 
@@ -30,7 +30,7 @@ class Writer(BaseWriter):
     """We overwrite pybtex's writer to ensure data is wrapped in curly braces."""
     def quote(self, s):
         self.check_braces(s)
-        return '{%s}' % s
+        return f'{{{s}}}'
 
     def _encode(self, text):
         #
@@ -91,7 +91,7 @@ class Source(BaseSource):
                 else:
                     yield database.Person(name)
 
-    def refkey(self, year_brackets: None | Literal["round", "square", "curly"] = 'round'):
+    def refkey(self, year_brackets: Literal["round", "square", "curly"] | None = 'round'):
         """Compute an author-year type reference key for the item."""
         brackets = {
             None: ('', ''),
@@ -113,7 +113,7 @@ class Reference:
     A reference connects a piece of data with a `Source`, typically adding some citation context \
     often page numbers, or similar.
     """
-    def __init__(self, source: Source, desc: Optional[str]):
+    def __init__(self, source: Source, desc: str | None):
         if desc and ('[' in desc or ']' in desc or ';' in desc):
             raise ValueError(f'invalid ref description: {desc}')
         self.source = source
@@ -177,7 +177,7 @@ class Sources:
     def __len__(self) -> int:
         return len(self._bibdata.entries)
 
-    def __getitem__(self, item: str) -> Optional[Source]:
+    def __getitem__(self, item: str) -> Source | None:
         try:
             return Source.from_entry(item, self._bibdata.entries[item])
         except KeyError as e:
@@ -270,16 +270,15 @@ class Sources:
                         urlretrieve(fname, zfname)
                         with zipfile.ZipFile(zfname, 'r') as zf:
                             content = zf.read(zf.namelist()[0]).decode('utf8')
+        elif zipped:
+              with zipfile.ZipFile(str(fname), 'r') as zf:
+                content = zf.read(zf.namelist()[0]).decode('utf8')
         else:
-            if zipped:
-                with zipfile.ZipFile(str(fname), 'r') as zf:
-                    content = zf.read(zf.namelist()[0]).decode('utf8')
-            else:
-                content = pathlib.Path(fname).read_text(encoding='utf-8')
+            content = pathlib.Path(fname).read_text(encoding='utf-8')
         self._add_entries(
             database.parse_string(content, bib_format='bibtex'), **kw)
 
-    def write(self, fname: PathType, ids=None, zipped=False, **_) -> Optional[pathlib.Path]:
+    def write(self, fname: PathType, ids=None, zipped=False, **_) -> pathlib.Path | None:
         """Write sources to a file (if there are any)."""
         if ids:
             bibdata = database.BibliographyData()

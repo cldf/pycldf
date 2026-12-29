@@ -119,6 +119,7 @@ select = [
 ignore = [
     "PLW2901",
     "B028",
+    "PLR2004",
 ]
 
 [tool.pytest.ini_options]

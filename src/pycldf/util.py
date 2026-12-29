@@ -1,16 +1,16 @@
 """
 The mixed bag of utility functions and classes of the pycldf package ...
 """
-import shutil
-from typing import Optional, TYPE_CHECKING, Any
-import pathlib
 import collections
+import pathlib
+import shutil
 import urllib.parse
 import urllib.request
 from collections.abc import Generator
+from typing import TYPE_CHECKING, Any
 
-from csvw.metadata import is_url, Link, Column, Table, Schema, URITemplate
 from clldutils.path import git_describe
+from csvw.metadata import Column, Link, Schema, Table, URITemplate, is_url
 
 from pycldf.fileutil import PathType
 from pycldf.urlutil import sanitize_url
@@ -19,7 +19,13 @@ if TYPE_CHECKING:
     from pycldf import Dataset  # pragma: no cover
 
 __all__ = [
-    'pkg_path', 'DictTuple', 'qname2url', 'iter_uritemplates', 'MD_SUFFIX', 'GitRepository']
+    'MD_SUFFIX',
+    'DictTuple',
+    'GitRepository',
+    'iter_uritemplates',
+    'pkg_path',
+    'qname2url',
+]
 
 MD_SUFFIX = '-metadata.json'
 
@@ -29,8 +35,7 @@ class GitRepository:  # pylint: disable=too-few-public-methods
     CLDF datasets are often created from data curated in git repositories. If this is the case, we
     exploit this to provide better provenance information in the dataset's metadata.
     """
-    def __init__(
-            self, url: str, clone: Optional[PathType] = None, version: Optional[str] = None, **dc):
+    def __init__(self, url: str, clone: PathType | None = None, version: str | None = None, **dc):
         # We remove credentials from the URL immediately to make sure this isn't leaked into
         # CLDF metadata. Such credentials might be present in URLs read via gitpython from
         # remotes.
@@ -61,7 +66,7 @@ def iter_uritemplates(table: Table) -> Generator[tuple[Table | Schema | Column, 
     sync with the table schema, e.g. in case of renaming columns.
     """
     props = ['aboutUrl', 'valueUrl']
-    for obj in [table, table.tableSchema] + table.tableSchema.columns:
+    for obj in [table, table.tableSchema, *table.tableSchema.columns]:
         for prop in props:
             tmpl = getattr(obj, prop)
             if tmpl:
@@ -82,7 +87,7 @@ class DictTuple(tuple):
     collection of such objects.
     """
     def __new__(cls, items, **kw):
-        return super(DictTuple, cls).__new__(cls, tuple(items))
+        return super().__new__(cls, tuple(items))
 
     def __init__(self, _, key=lambda i: i.id, multi=False):
         """
@@ -102,7 +107,7 @@ class DictTuple(tuple):
         return super().__getitem__(item)
 
 
-def qname2url(qname: str) -> Optional[str]:
+def qname2url(qname: str) -> str | None:
     """
     Turns a qname of the form <prefix>:<localname> into a full HTTP URL if the prefix is known.
     """
@@ -120,19 +125,18 @@ def qname2url(qname: str) -> Optional[str]:
     return None
 
 
-def copy_dataset(ds: 'Dataset', dest: PathType, mdname: str = None) -> pathlib.Path:
+def copy_dataset(  # noqa: C901
+        ds: 'Dataset', dest: PathType, mdname: str | None = None) -> pathlib.Path:
     """
     Copy metadata, data and sources to files in `dest`.
     """
-    from pycldf.media import MediaTable  # pylint: disable=import-outside-toplevel
+    from pycldf.media import MediaTable  # noqa: PLC0415
 
     dest = pathlib.Path(dest)
-    if not dest.exists():
-        dest.mkdir(parents=True)
+    dest.mkdir(parents=True, exist_ok=True)
 
     from_url = is_url(ds.tablegroup.base)
-    ds = ds.__class__.from_metadata(
-        ds.tablegroup.base if from_url else ds.tablegroup._fname)  # pylint: disable=W0212
+    ds = ds.__class__.from_metadata(ds.tablegroup.base if from_url else ds.tablegroup._fname)
 
     _getter = urllib.request.urlretrieve if from_url else shutil.copy
 
@@ -154,11 +158,10 @@ def copy_dataset(ds: 'Dataset', dest: PathType, mdname: str = None) -> pathlib.P
     # Read media while table URLs still refer to their original locations.
     if 'MediaTable' in ds:
         for f in MediaTable(ds):
-            if f.scheme == 'file':
-                if f.local_path().exists():
-                    target = dest / urllib.parse.unquote(f.relpath)
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy(f.local_path(), target)
+            if f.scheme == 'file' and f.local_path().exists():
+                target = dest / urllib.parse.unquote(f.relpath)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy(f.local_path(), target)
 
     for table in ds.tables:
         fname = table.url.resolve(table.base)
@@ -169,8 +172,7 @@ def copy_dataset(ds: 'Dataset', dest: PathType, mdname: str = None) -> pathlib.P
         for fk in table.tableSchema.foreignKeys:
             fk.reference.resource = Link(pathlib.Path(fk.reference.resource.string).name)
     mdpath = dest.joinpath(
-        mdname or  # noqa: W504
-        (ds.tablegroup.base.split('/')[-1] if from_url
+        mdname or (ds.tablegroup.base.split('/')[-1] if from_url
          else ds.tablegroup._fname.name))  # pylint: disable=W0212
     if from_url:
         del ds.tablegroup.at_props['base']  # pragma: no cover

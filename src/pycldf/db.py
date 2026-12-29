@@ -39,21 +39,22 @@ while a list-valued foreign key to a custom table may result in something like t
     FOREIGN KEY(`custom.csv_id`) REFERENCES `custom.csv`(`id`) ON DELETE CASCADE
   );
 """
-from typing import Optional, Any, Callable, Protocol, TYPE_CHECKING
+import collections
+import dataclasses
+import functools
 import inspect
 import pathlib
 import sqlite3
-import functools
-import collections
-import dataclasses
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, Protocol
 
 import csvw
 import csvw.db
 from csvw.db import ColSpec, TableSpec
 from csvw.metadata import Table as CSVWTable
 
+from pycldf.sources import Reference, Source, Sources
 from pycldf.terms import TERMS
-from pycldf.sources import Reference, Sources, Source
 
 if TYPE_CHECKING:
     from pycldf import Dataset  # pragma: no cover
@@ -103,7 +104,21 @@ class TableTranslation:
 TranslationDict = dict[str, TableTranslation]
 
 
-def translate(d: TranslationDict, table: str, col: str = None) -> str:
+def _translate_col(d: TranslationDict, table: str, col: str):
+    if table in d and col in d[table].columns:
+        # A simple, translateable column name.
+        return d[table].columns[col]
+    if '_' in col:
+        parts = col.split('_')
+        t = '_'.join(parts[:-1])
+        c = parts[-1]
+        if t in table and t in d and c in d[t].columns:
+            # A generated column name of an association table.
+            return '_'.join([d[t].name or t, d[t].columns[c]])
+    return col
+
+
+def translate(d: TranslationDict, table: str, col: str | None = None) -> str:
     """
     Translate a db object name.
 
@@ -113,17 +128,7 @@ def translate(d: TranslationDict, table: str, col: str = None) -> str:
     :return: Translated name.
     """
     if col:
-        if table in d and col in d[table].columns:
-            # A simple, translateable column name.
-            return d[table].columns[col]
-        if '_' in col:
-            parts = col.split('_')
-            t = '_'.join(parts[:-1])
-            c = parts[-1]
-            if t in table and t in d and c in d[t].columns:
-                # A generated column name of an association table.
-                return '_'.join([d[t].name or t, d[t].columns[c]])
-        return col
+        return _translate_col(d, table, col)
 
     # To handle association tables, we proceed as follows:
     # 1. We split the full table name on underscores - the separators of sub-table names in
@@ -169,9 +174,9 @@ class Database(csvw.db.Database):
         """
         :param dataset: The :class:`Dataset` instance from which to derive the database schema.
         """
-        self.dataset: 'Dataset' = dataset
+        self.dataset: Dataset = dataset
         self._retranslate = collections.defaultdict(dict)
-        self._source_cols = ['id', 'genre'] + BIBTEX_FIELDS
+        self._source_cols = ['id', 'genre', *BIBTEX_FIELDS]
         # Source items can be referenced with case insensitive keys. So we store a mapping from
         # lowercase keys to the ones actually used in the source BibTeX.
         self._source_map = {}
@@ -255,12 +260,12 @@ class Database(csvw.db.Database):
                     self._retranslate[table.local_name][col_name] = col.header
 
             for col in table.tableSchema.columns:
-                if not (col.propertyUrl and col.propertyUrl.uri in TERMS.by_uri):
-                    if col.header.lower() in new_col_names:
-                        # A name clash! We translate the old column name!
-                        col_name = f'_{col.header}'
-                        translations[table.local_name].columns[col.header] = col_name
-                        self._retranslate[table.local_name][col_name] = col.header
+                if ((not (col.propertyUrl and col.propertyUrl.uri in TERMS.by_uri))
+                        and col.header.lower() in new_col_names):
+                    # A name clash! We translate the old column name!
+                    col_name = f'_{col.header}'
+                    translations[table.local_name].columns[col.header] = col_name
+                    self._retranslate[table.local_name][col_name] = col.header
         return translations
 
     def association_table_context(self, table: TableSpec, column: ColSpec, fkey: str):
@@ -392,13 +397,13 @@ class AggregateClass(Protocol):  # pragma: no cover   # pylint: disable=C0115
         ...
 
 
-def query(  # pylint: disable=R0913,R0917
+def query(  # noqa: PLR0913,PLR0917
         conn: sqlite3.Connection,
         sql: str,
         params=None,
-        functions: Optional[list[Callable]] = None,
-        aggregates: Optional[list[AggregateClass]] = None,
-        collations: Optional[list[Callable]] = None,
+        functions: list[Callable] | None = None,
+        aggregates: list[AggregateClass] | None = None,
+        collations: list[Callable] | None = None,
 ) -> list[Any]:
     """
     Note: Passing lambdas or functools.partial objects as function requires passing an explicit name

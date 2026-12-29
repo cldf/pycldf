@@ -4,13 +4,15 @@ Validate a dataset against the CLDF specification, i.e. check
 - whether values for required columns are present
 - the referential integrity of the dataset
 """
+import argparse
 import collections
 import dataclasses
+from collections.abc import Generator
 
 from pycldf import Dataset
 from pycldf.cli_util import add_dataset, get_dataset
+from pycldf.ext.markdown import CLDFMarkdownLink, CLDFMarkdownText
 from pycldf.media import MediaTable
-from pycldf.ext.markdown import CLDFMarkdownText, CLDFMarkdownLink
 
 
 def register(parser):  # pylint: disable=C0116
@@ -32,7 +34,7 @@ class TestMarkdown:
     def __call__(self, text: str, ds: Dataset):
         class Parser(CLDFMarkdownText):
             """A CLDFMarkdownText subclass that records link render results."""
-            def render_link(slf, cldf_link):  # pylint: disable=W0237,E0213
+            def render_link(slf, cldf_link):  # noqa: N805
                 self.links.append(cldf_link)
                 try:
                     slf.get_object(cldf_link)
@@ -42,15 +44,7 @@ class TestMarkdown:
         Parser(text, ds).render()
 
 
-def run(args):  # pylint: disable=C0116
-    cldf = get_dataset(args)
-    if not cldf.validate(log=args.log):
-        return 1
-
-    if not args.with_cldf_markdown:
-        return 0
-
-    cols = []
+def _iter_markdown_cols(cldf: Dataset) -> Generator[tuple[str, str], None, None]:
     for t in cldf.tables:
         try:
             tname = cldf.get_tabletype(t)
@@ -59,10 +53,19 @@ def run(args):  # pylint: disable=C0116
         tname = tname or str(t.url)
         for col in t.tableSchema.columns:
             if col.common_props.get('dc:conformsTo') == 'CLDF Markdown':
-                cols.append((tname, col.name))
+                yield tname, col.name
+
+
+def run(args: argparse.Namespace) -> int:  # pylint: disable=C0116
+    cldf = get_dataset(args)
+    if not cldf.validate(log=args.log):
+        return 1
+
+    if not args.with_cldf_markdown:
+        return 0
 
     res = 0
-    for t, c in cols:
+    for t, c in _iter_markdown_cols(cldf):
         tmd = TestMarkdown()
         args.log.info('Validating CLDF Markdown links in %s:%s', t, c)
         for obj in cldf[t]:
@@ -74,9 +77,10 @@ def run(args):  # pylint: disable=C0116
             args.log.warning('Not found %s (%s occurrences)', k, v)
         args.log.info('%s links checked', len(tmd.links))
 
-    if 'MediaTable' in cldf and ('MediaTable', 'http://purl.org/dc/terms/conformsTo') in cldf:
-        if not _validate_media(cldf, args.log):
-            res = 1
+    if (('MediaTable' in cldf)
+            and (('MediaTable', 'http://purl.org/dc/terms/conformsTo') in cldf)
+            and not _validate_media(cldf, args.log)):
+        res = 1
 
     return res
 

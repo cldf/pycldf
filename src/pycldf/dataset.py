@@ -1,42 +1,58 @@
 """
 An implementation of a CLDF dataset object.
 """
-import re
-import types
-from typing import Optional, Type, Any
-import logging
-import pathlib
+import collections
+import contextlib
 import functools
 import itertools
-import collections
-from collections.abc import Generator, Iterable
+import logging
+import pathlib
+import re
+import types
 import urllib.parse
 import urllib.request
+from collections.abc import Generator, Iterable
+from typing import Any, Self
 
 import csvw
-from csvw.metadata import TableGroup, Table, Column, Link, is_url, URITemplate
+from clldutils.path import walk
 from csvw import datatypes
 from csvw.dsv import iterrows
-from clldutils.path import walk
+from csvw.metadata import Column, Link, Table, TableGroup, URITemplate, is_url
 
-from pycldf.module import get_module_impl, get_modules
-from pycldf.sources import Sources, Source
-from pycldf.util import (
-    pkg_path, DictTuple, iter_uritemplates, MD_SUFFIX, GitRepository, copy_dataset)
-from pycldf.sliceutil import multislice_with_split
-from pycldf.fileutil import PathType
-from pycldf.schemautil import ColSpecType, make_column, make_table, TableType, ColType
-from pycldf.constraints import add_foreign_key, add_auto_constraints
-from pycldf.terms import term_uri, Terms, TERMS, get_column_names, sniff
-from pycldf import validators as validation
-from pycldf.stats import get_table_stats
 from pycldf import orm
+from pycldf import validators as validation
+from pycldf.constraints import add_auto_constraints, add_foreign_key
+from pycldf.fileutil import PathType
+from pycldf.module import get_module_impl, get_modules
+from pycldf.schemautil import ColSpecType, ColType, TableType, make_column, make_table
+from pycldf.sliceutil import multislice_with_split
+from pycldf.sources import Source, Sources
+from pycldf.stats import get_table_stats
+from pycldf.terms import TERMS, Terms, get_column_names, sniff, term_uri
+from pycldf.util import (
+    MD_SUFFIX,
+    DictTuple,
+    GitRepository,
+    copy_dataset,
+    iter_uritemplates,
+    pkg_path,
+)
 
 assert get_modules  # For backwards compatibility with cldfbench.
 
 __all__ = [
-    'Dataset', 'Generic', 'Wordlist', 'ParallelText', 'Dictionary', 'StructureDataset',
-    'TextCorpus', 'iter_datasets', 'sniff', 'SchemaError']
+    'Dataset',
+    'Dictionary',
+    'Generic',
+    'ParallelText',
+    'SchemaError',
+    'StructureDataset',
+    'TextCorpus',
+    'Wordlist',
+    'iter_datasets',
+    'sniff',
+]
 
 ORM_CLASSES = {cls.component_name(): cls for cls in orm.Object.__subclasses__()}
 TableSpecType = str | Link | Table
@@ -87,7 +103,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
 
     # Factory methods to create `Dataset` instances. -----------------------------------------------
     @classmethod
-    def in_dir(cls, d: PathType, empty_tables: bool = False) -> 'Dataset':
+    def in_dir(cls, d: PathType, empty_tables: bool = False) -> Self:
         """
         Create a :class:`~pycldf.dataset.Dataset` in a (possibly empty or even non-existing) \
         directory.
@@ -97,8 +113,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         :rtype: :class:`~pycldf.dataset.Dataset`
         """
         fname = pathlib.Path(d)
-        if not fname.exists():
-            fname.mkdir()
+        fname.mkdir(exist_ok=True)
         assert fname.is_dir()
         res = cls.from_metadata(fname)
         if empty_tables:
@@ -106,7 +121,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         return res
 
     @classmethod
-    def from_metadata(cls, fname: PathType) -> 'Dataset':
+    def from_metadata(cls, fname: PathType) -> Self:
         """
         Initialize a :class:`~pycldf.dataset.Dataset` with the metadata found at `fname`.
 
@@ -145,7 +160,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         return cls(tablegroup)
 
     @classmethod
-    def from_data(cls, fname: PathType) -> 'Dataset':
+    def from_data(cls, fname: PathType) -> Self:
         """
         Initialize a :class:`~pycldf.dataset.Dataset` from a single CLDF data file.
 
@@ -164,9 +179,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
             res = impl.from_metadata(fname.parent)
         else:
             res = cls.from_metadata(fname.parent)
-        required_cols = {
-            c.name for c in res[res.primary_table].tableSchema.columns
-            if c.required}
+        required_cols = {c.name for c in res[res.primary_table].tableSchema.columns if c.required}
         if not required_cols.issubset(colnames):
             raise ValueError(f'missing columns: {sorted(required_cols.difference(colnames))}')
         return res
@@ -227,7 +240,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         # Specifying "dc:source": "" means lookup the default location.
         if is_url(self.directory):
             return urllib.parse.urljoin(
-                self.directory, self.properties.get('dc:source') or 'sources.bib')
+                str(self.directory), self.properties.get('dc:source') or 'sources.bib')
         return self.directory.joinpath(self.properties.get('dc:source') or 'sources.bib')
 
     @property
@@ -236,7 +249,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         :return: Filename of the sources BibTeX file.
         """
         if is_url(self.bibpath):
-            return pathlib.Path(urllib.parse.urlparse(self.bibpath).path).name
+            return pathlib.Path(urllib.parse.urlparse(str(self.bibpath)).path).name
         return self.bibpath.name
 
     # Accessing schema objects (components, tables, columns, foreign keys) -------------------------
@@ -255,16 +268,14 @@ class Dataset:  # pylint: disable=too-many-public-methods
         res = collections.OrderedDict()
         for table in self.tables:
             comp = None
-            try:
+            with contextlib.suppress(ValueError):
                 comp = self.get_tabletype(table)
-            except ValueError:
-                pass
             if comp:
                 res[comp] = table
         return res
 
     @staticmethod
-    def get_tabletype(table) -> Optional[str]:
+    def get_tabletype(table) -> str | None:
         """Return the table type, aka component name, of the table."""
         if table.common_props.get('dc:conformsTo', '') is None:
             return None
@@ -276,7 +287,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
             f"Type {table.common_props.get('dc:conformsTo')} of table {table.url} is invalid.")
 
     @property
-    def primary_table(self) -> Optional[str]:
+    def primary_table(self) -> str | None:
         """Returns the primary table for the dataset."""
         if self.tables:
             try:
@@ -378,7 +389,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
 
     def get_foreign_key_reference(
             self, table: TableType, column: ColType,
-    ) -> Optional[tuple[csvw.Table, csvw.Column]]:
+    ) -> tuple[csvw.Table, csvw.Column] | None:
         """
         Retrieve the reference of a foreign key constraint for the specified column.
 
@@ -435,10 +446,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         for k, v in kw.items():
             if not k.startswith('prov:'):
                 k = f'prov:{k}'
-            if isinstance(v, (tuple, list)):
-                v = [to_json(vv) for vv in v]
-            else:
-                v = to_json(v)
+            v = [to_json(vv) for vv in v] if isinstance(v, (tuple, list)) else to_json(v)
             if k in self.tablegroup.common_props:
                 old = self.tablegroup.common_props.pop(k)
                 if not isinstance(old, list):
@@ -550,20 +558,20 @@ class Dataset:  # pylint: disable=too-many-public-methods
 
         .. note:: Foreign keys pointing to any of the removed columns are removed as well.
         """
-        table = self[table]
+        table: Table = self[table]
         cols = [str(self[table, col]) for col in cols]
 
         # First remove foreign keys:
         for t in self.tables:
             t.tableSchema.foreignKeys = [
                 fk for fk in t.tableSchema.foreignKeys
-                if (fk.reference.resource != table.url or  # noqa: W504
-                    (not set(str(c) for c in fk.reference.columnReference).intersection(cols)))]
+                if (fk.reference.resource != table.url or
+                    (not {str(c) for c in fk.reference.columnReference}.intersection(cols)))]
 
         # Remove primary key constraints:
-        if table.tableSchema.primaryKey:
-            if set(str(c) for c in table.tableSchema.primaryKey).intersection(cols):
-                table.tableSchema.primaryKey = None
+        if (table.tableSchema.primaryKey and
+                {str(c) for c in table.tableSchema.primaryKey}.intersection(cols)):
+            table.tableSchema.primaryKey = None
 
         table.tableSchema.columns = [c for c in table.tableSchema.columns if str(c) not in cols]
 
@@ -574,16 +582,16 @@ class Dataset:  # pylint: disable=too-many-public-methods
         This functionality can be used to change the names of columns added automatically by
         :meth:`Dataset.add_component`
         """
-        table = self[table]
+        table: Table = self[table]
         col = self[table, col]
+
+        def repl(m: re.Match[str]) -> str:
+            return '{' + re.sub(re.escape(col.name or ''), name, m.groups()[0]) + '}'
 
         for obj, prop, tmpl in iter_uritemplates(table):
             if col.name in tmpl.variable_names:
                 old = str(tmpl)
-                new = re.sub(
-                    r'{([^}]+)}',
-                    lambda m: '{' + re.sub(re.escape(col.name), name, m.groups()[0]) + '}',
-                    old)
+                new = re.sub(r'{([^}]+)}', repl, old)
                 if old != new:
                     setattr(obj, prop, URITemplate(new))
 
@@ -608,7 +616,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
             foreign_t: TableType,
             foreign_c: ColType,
             primary_t: TableType,
-            primary_c: Optional[ColType] = None,
+            primary_c: ColType | None = None,
     ) -> None:
         """
         Add a foreign key constraint.
@@ -623,7 +631,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         """
         return add_foreign_key(self, foreign_t, foreign_c, primary_t, primary_c)
 
-    def auto_constraints(self, component: Optional[TableType] = None):
+    def auto_constraints(self, component: TableType | None = None):
         """
         Use CLDF reference properties to implicitly create foreign key constraints.
 
@@ -676,7 +684,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
                 return row
         raise ValueError(id_)  # pragma: no cover
 
-    def get_row_url(self, table: TableType, row: RowType | str) -> Optional[str]:
+    def get_row_url(self, table: TableType, row: RowType | str) -> str | None:
         """
         Get a URL associated with a row. Tables can specify associated row URLs by
 
@@ -705,7 +713,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
             return id_col.valueUrl.expand(**row)
         return None
 
-    def objects(self, table: str, cls: Optional[Type] = None) -> DictTuple:
+    def objects(self, table: str, cls: type | None = None) -> DictTuple:
         """
         Read data of a CLDF component as :class:`pycldf.orm.Object` instances.
 
@@ -734,7 +742,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         return self._objects[table][id_] if not pk else self._objects_by_pk[table][id_]
 
     # Methods for writing (meta)data to files: -----------------------------------------------------
-    def write_metadata(self, fname: Optional[PathType] = None) -> pathlib.Path:
+    def write_metadata(self, fname: PathType | None = None) -> pathlib.Path:
         """
         Write the CLDF metadata to a JSON file.
 
@@ -743,7 +751,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         """
         return self.tablegroup.to_file(fname or self.tablegroup._fname)  # pylint: disable=W0212
 
-    def write_sources(self, zipped: bool = False) -> Optional[pathlib.Path]:
+    def write_sources(self, zipped: bool = False) -> pathlib.Path | None:
         """
         Write the sources BibTeX file to :meth:`~pycldf.dataset.Dataset.bibpath`
 
@@ -755,8 +763,8 @@ class Dataset:  # pylint: disable=too-many-public-methods
 
     def write(
             self,
-            fname: Optional[pathlib.Path] = None,
-            zipped: Optional[Iterable] = None,
+            fname: pathlib.Path | None = None,
+            zipped: Iterable | None = None,
             **table_items: list[RowType]
     ) -> pathlib.Path:
         """
@@ -780,7 +788,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
             table.common_props['dc:extent'] = table.write(items, _zipped=table_type in zipped)
         return self.write_metadata(fname)
 
-    def copy(self, dest: PathType, mdname: str = None) -> pathlib.Path:
+    def copy(self, dest: PathType, mdname: str | None = None) -> pathlib.Path:
         """
         Copy metadata, data and sources to files in `dest`.
 
@@ -803,9 +811,9 @@ class Dataset:  # pylint: disable=too-many-public-methods
     # Reporting ------------------------------------------------------------------------------------
     def validate(
             self,
-            log: logging.Logger = None,
-            validators: list[tuple[Optional[str], str, validation.RowValidatorType]] = None,
-            ontology_path: Optional[PathType] = None,
+            log: logging.Logger | None = None,
+            validators: list[tuple[str | None, str, validation.RowValidatorType]] | None = None,
+            ontology_path: PathType | None = None,
     ) -> bool:
         """
         Validate schema and data of a `Dataset`:
@@ -866,7 +874,7 @@ class Wordlist(Dataset):
             sounds = [sounds]
         return list(itertools.chain(*[s.split() for s in sounds]))
 
-    def get_subsequence(self, cognate: RowType, form: Optional[str] = None) -> list[str]:
+    def get_subsequence(self, cognate: RowType, form: str | None = None) -> list[str]:
         """
         Compute the subsequence of the morphemes of a form which is specified in a partial
         cognate assignment.
@@ -946,14 +954,14 @@ class TextCorpus(Dataset):
         return 'ExampleTable'
 
     @functools.cached_property
-    def texts(self) -> Optional[DictTuple]:
+    def texts(self) -> DictTuple | None:
         """Retrieve texts."""
         # Some syntactic sugar to access the ORM data in a concise and meaningful way.
         if 'ContributionTable' in self:
             return self.objects('ContributionTable')
         return None  # pragma: no cover
 
-    def get_text(self, tid: str) -> Optional[orm.Object]:
+    def get_text(self, tid: str) -> orm.Object | None:
         """Retrieve a text by ID."""
         if 'ContributionTable' in self:
             return self.get_object('ContributionTable', tid)

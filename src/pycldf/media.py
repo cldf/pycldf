@@ -21,31 +21,32 @@ or instantiate a :class:`.File` from a :class:`pycldf.orm.Object`:
     f = File.from_dataset(dataset, dataset.get_object('MediaTable', 'theid'))
 
 """
+import base64
+import collections
+import functools
 import io
 import json
-import base64
-from typing import TYPE_CHECKING, Optional, Callable
-import pathlib
-import zipfile
-import functools
 import mimetypes
-import collections
+import pathlib
 import urllib.parse
 import urllib.request
-from collections.abc import Generator
+import zipfile
+from collections.abc import Callable, Generator
+from typing import TYPE_CHECKING, Self
 
-from csvw.metadata import Table, Column
 from csvw.datatypes import anyURI
 
 from pycldf import orm
-from pycldf.fileutil import splitfile, catfile, PathType
+from pycldf.fileutil import PathType, catfile, splitfile
 
-if TYPE_CHECKING:
-    from pycldf import Dataset  # pragma: no cover
-    from pycldf.dataset import RowType  # pragma: no cover
-    from pycldf.validators import DatasetValidator  # pragma: no cover
+if TYPE_CHECKING:  # pragma: no cover
+    from csvw.metadata import Column, Table
 
-__all__ = ['Mimetype', 'MediaTable', 'File']
+    from pycldf import Dataset
+    from pycldf.dataset import RowType
+    from pycldf.validators import DatasetValidator
+
+__all__ = ['File', 'MediaTable', 'Mimetype']
 
 StrOrBytes = str | bytes
 
@@ -64,23 +65,22 @@ class File:  # pylint: disable=too-many-instance-attributes
       member.
     """
     def __init__(self, media: 'MediaTable', row: 'RowType'):
-        self.row: 'RowType' = row
+        self.row: RowType = row
         self.id: str = row[media.filename_col.name]
         self._mimetype: str = row[media.mimetype_col.name]
-        self.url: Optional[str] = None
+        self.url: str | None = None
         self.scheme = None
         self.url_reader = media.url_reader
-        self.path_in_zip: Optional[str] \
+        self.path_in_zip: str | None \
             = row.get(media.path_in_zip_col.name) if media.path_in_zip_col else None
         self._dsdir: pathlib.Path = media.ds.directory
 
         if media.url_col:
             # 1. Look for a downloadUrl property:
             self.url = row[media.url_col.name]
-        else:
+        elif media.id_col and media.id_col.valueUrl:
             # 2. Expand valueUrl property:
-            if media.id_col and media.id_col.valueUrl:
-                self.url = media.id_col.valueUrl.expand(**row)
+            self.url = media.id_col.valueUrl.expand(**row)
         if self.url:
             self.url = anyURI.to_string(self.url)
             self.parsed_url = urllib.parse.urlparse(self.url)
@@ -90,8 +90,7 @@ class File:  # pylint: disable=too-many-instance-attributes
                 self.relpath = self.relpath[1:]
 
     @classmethod
-    def from_dataset(
-            cls, ds: 'Dataset', row_or_object: dict | orm.Media) -> 'File':
+    def from_dataset(cls, ds: 'Dataset', row_or_object: dict | orm.Media) -> Self:
         """
         Factory method to instantiate a `File` bypassing the `Media` wrapper.
         """
@@ -137,7 +136,7 @@ class File:  # pylint: disable=too-many-instance-attributes
                 return Mimetype(mt)
         return Mimetype('application/octet-stream')
 
-    def local_path(self, d: pathlib.Path = None) -> Optional[pathlib.Path]:
+    def local_path(self, d: pathlib.Path | None = None) -> pathlib.Path | None:
         """
         :return: The expected path of the file in the directory `d` in the case of files \
         downloaded using the `downloadmedia` command. If `d` is a file it is accepted as full \
@@ -147,11 +146,10 @@ class File:  # pylint: disable=too-many-instance-attributes
             if self.scheme == 'file':
                 return self._dsdir / urllib.parse.unquote(self.relpath)
             return None
-        if d.is_file() and self.parsed_url:
-            if d.name == pathlib.Path(self.parsed_url.path).name:
-                # Support the use case of files in zip archives, where the archives are available
-                # locally, e.g. as download of a separate media file deposit from Zenodo.
-                return d
+        if d.is_file() and self.parsed_url and d.name == pathlib.Path(self.parsed_url.path).name:
+            # Support the use case of files in zip archives, where the archives are available
+            # locally, e.g. as download of a separate media file deposit from Zenodo.
+            return d
         zip_ext = '.zip' if self.path_in_zip else (self.mimetype.extension or '')
         return d.joinpath(f'{self.id}{zip_ext}')
 
@@ -160,7 +158,7 @@ class File:  # pylint: disable=too-many-instance-attributes
         assert self.mimetype.subtype.endswith('json')
         return json.loads(self.read(d=d))
 
-    def read(self, d: Optional[pathlib.Path] = None) -> Optional[StrOrBytes]:
+    def read(self, d: pathlib.Path | None = None) -> StrOrBytes | None:
         """
         :param d: A local path where the file has been saved before - as expected by `local_path`. \
         If `None`, the content will be read from the file's URL.
@@ -212,12 +210,12 @@ class MediaTable:  # pylint: disable=too-many-instance-attributes
     Container class for a `Dataset`'s media items.
     """
     def __init__(self, ds: 'Dataset'):
-        self.ds: 'Dataset' = ds
+        self.ds: Dataset = ds
         self.component: str = self.__class__.__name__
         self.table: Table = ds[self.component]
-        self.url_col: Optional[Column] = ds.get(
+        self.url_col: Column | None = ds.get(
             ('MediaTable', 'http://cldf.clld.org/v1.0/terms.rdf#downloadUrl'))
-        self.path_in_zip_col: Optional[Column] = ds.get(
+        self.path_in_zip_col: Column | None = ds.get(
             (self.component, 'http://cldf.clld.org/v1.0/terms.rdf#pathInZip'))
 
         if self.table and not self.url_col:
@@ -266,9 +264,8 @@ class MediaTable:  # pylint: disable=too-many-instance-attributes
         res = 0
         for file in self:
             p = file.local_path()
-            if p and not p.exists():
-                if catfile(p):
-                    res += 1
+            if p and (not p.exists()) and catfile(p):
+                res += 1
         return res
 
     def validate(self, validator: 'DatasetValidator'):
@@ -282,7 +279,7 @@ class MediaTable:  # pylint: disable=too-many-instance-attributes
         for file in self:
             self._validate_file(validator, file, speaker_area_files)
 
-    def _validate_file(self, validator, file, speaker_area_files):
+    def _validate_file(self, validator, file: File, speaker_area_files):  # noqa: C901
         content = None
         if not file.url:
             validator.fail(f'File without URL: {file.id}')
@@ -317,7 +314,7 @@ class MediaTable:  # pylint: disable=too-many-instance-attributes
 Media = MediaTable
 
 
-class Mimetype:
+class Mimetype:  # noqa: PLW1641
     """
     A media type specification.
 
@@ -350,7 +347,7 @@ class Mimetype:
         return self.type == 'text'
 
     @property
-    def extension(self) -> None | str:
+    def extension(self) -> str | None:
         """Return a suitable filename extension for the mimetype."""
         return mimetypes.guess_extension(f'{self.type}/{self.subtype}')
 
@@ -360,7 +357,7 @@ class Mimetype:
             return data.decode(self.encoding)
         return data
 
-    def write(self, data: StrOrBytes, p: Optional[pathlib.Path] = None) -> int | StrOrBytes:
+    def write(self, data: StrOrBytes, p: pathlib.Path | None = None) -> int | StrOrBytes:
         """The mimetype dictates how/if to encode data."""
         res = data.encode(self.encoding) if self.is_text else data
         return p.write_bytes(res) if p else res

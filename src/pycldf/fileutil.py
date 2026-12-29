@@ -1,18 +1,16 @@
 """
 Functionality to access and manipulate files.
 """
-import re
-import math
-import string
-from typing import Optional
-import pathlib
 import itertools
-
+import math
+import pathlib
+import re
+import string
 
 PathType = str | pathlib.Path
 
 
-def splitfile(p: PathType, chunksize: int, total: Optional[int] = None) -> list[pathlib.Path]:
+def splitfile(p: PathType, chunksize: int, total: int | None = None) -> list[pathlib.Path]:
     """
     :param p: Path of the file to split.
     :param chunksize: The maximal size of the chunks the file will be split into.

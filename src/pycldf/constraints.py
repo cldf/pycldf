@@ -1,15 +1,17 @@
 """
 Functionality for creation of foreign key constraints.
 """
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING
 
+from csvw.metadata import Table
+
+from pycldf.schemautil import ColType, TableType
 from pycldf.terms import TERMS, term_uri
-from pycldf.schemautil import TableType, ColType
 
 if TYPE_CHECKING:
     from pycldf.dataset import Dataset  # pragma: no cover
 
-__all__ = ['add_foreign_key', 'add_auto_constraints']
+__all__ = ['add_auto_constraints', 'add_foreign_key']
 
 
 def add_foreign_key(
@@ -17,7 +19,7 @@ def add_foreign_key(
         foreign_t: TableType,
         foreign_c: ColType,
         primary_t: TableType,
-        primary_c: Optional[ColType] = None,
+        primary_c: ColType | None = None,
 ) -> None:
     """
     Add a foreign key constraint.
@@ -35,14 +37,11 @@ def add_foreign_key(
 
     foreign_t = ds[foreign_t]
     primary_t = ds[primary_t]
-    if not primary_c:
-        primary_c = primary_t.tableSchema.primaryKey
-    else:
-        primary_c = ds[primary_t, primary_c].name
+    primary_c = ds[primary_t, primary_c].name if primary_c else primary_t.tableSchema.primaryKey
     foreign_t.add_foreign_key(ds[foreign_t, foreign_c].name, primary_t.url.string, primary_c)
 
 
-def add_auto_constraints(ds: 'Dataset', component: Optional[TableType] = None):
+def add_auto_constraints(ds: 'Dataset', component: TableType | None = None):
     """
     Use CLDF reference properties to implicitly create foreign key constraints.
 
@@ -76,7 +75,11 @@ def add_auto_constraints(ds: 'Dataset', component: Optional[TableType] = None):
         _auto_foreign_keys(ds, table, component=component, table_type=table_type)
 
 
-def _auto_foreign_keys(ds: 'Dataset', table, component=None, table_type=None):
+def _auto_foreign_keys(
+        ds: 'Dataset',
+        table: Table,
+        component: Table | None = None,
+        table_type: str | None = None):
     assert (component is None) == (table_type is None)
     for col in table.tableSchema.columns:
         if col.propertyUrl and col.propertyUrl.uri in TERMS.by_uri:

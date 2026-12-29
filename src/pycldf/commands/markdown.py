@@ -3,8 +3,8 @@ Convert the information in CLDF metadata to markdown suitable for inclusion in a
 """
 from clldutils.clilib import PathType
 
-from pycldf.markdown import metadata2markdown
 from pycldf.cli_util import add_dataset, get_dataset
+from pycldf.markdown import metadata2markdown
 
 
 def register(parser):  # pylint: disable=C0116

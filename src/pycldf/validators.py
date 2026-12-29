@@ -2,22 +2,23 @@
 """
 Functionality to validate a Dataset.
 """
-import re
-import pathlib
-import warnings
-import functools
-from typing import Optional, Callable, TYPE_CHECKING
-import logging
 import dataclasses
+import functools
+import logging
+import pathlib
+import re
+import warnings
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any
 
 from clldutils.misc import log_or_raise
 from csvw.metadata import TableGroup, is_url
 
 from pycldf.terms import Terms
-from pycldf.util import iter_uritemplates, pkg_path, MD_SUFFIX
+from pycldf.util import MD_SUFFIX, iter_uritemplates, pkg_path
 
 if TYPE_CHECKING:  # pragma: no cover
-    from pycldf import Dataset, Table, RowType, Column
+    from pycldf import Column, Dataset, RowType, Table
 
 __all__ = ['RowValidatorType', 'validate']
 
@@ -27,8 +28,8 @@ RowValidatorType = Callable[['Dataset', 'Table', 'Column', 'RowType'], None]
 def validate(
         dataset: 'Dataset',
         terms: Terms,
-        log: Optional[logging.Logger],
-        row_validators: list[tuple[Optional[str], str, RowValidatorType]],
+        log: logging.Logger | None,
+        row_validators: list[tuple[str | None, str, RowValidatorType]],
 ) -> bool:
     """Wraps Validator instantiation and calling into one."""
     return DatasetValidator(
@@ -46,8 +47,8 @@ class DatasetValidator:
     dataset: 'Dataset'
     success: bool = True
     terms: Terms = None
-    log: Optional[logging.Logger] = None
-    row_validators: list[tuple[Optional[str], str, RowValidatorType]] \
+    log: logging.Logger | None = None
+    row_validators: list[tuple[str | None, str, RowValidatorType]] \
         = dataclasses.field(default_factory=list)
 
     def __post_init__(self):
@@ -96,8 +97,8 @@ class DatasetValidator:
         return self.success
 
     def _validate_components(self):
-        from pycldf.media import MediaTable  # pylint: disable=import-outside-toplevel
-        from pycldf.trees import TreeTable  # pylint: disable=import-outside-toplevel
+        from pycldf.media import MediaTable  # noqa: PLC0415
+        from pycldf.trees import TreeTable  # noqa: PLC0415
 
         for cls in [MediaTable, TreeTable]:
             if cls.__name__ in self.dataset:
@@ -109,7 +110,7 @@ class DatasetValidator:
         for col in table.tableSchema.columns:
             for table_, col_, v_ in self.row_validators:
                 if ((not table_ or table is self.dataset.get(table_))
-                        and col is self.dataset.get((table, col_))):  # noqa: W503
+                        and col is self.dataset.get((table, col_))):
                     validators.append((col, v_))
 
         for fname, lineno, row in table.iterdicts(log=self.log, with_metadata=True):
@@ -137,7 +138,7 @@ class DatasetValidator:
                     self.fail(f'invalid CLDF URI: {col_uri}')
 
     def _validate_table_schema(self, table):
-        tmpl_vars = set(col.name for col in table.tableSchema.columns)
+        tmpl_vars = {col.name for col in table.tableSchema.columns}
         for obj, prop, tmpl in iter_uritemplates(table):
             if not {n for n in tmpl.variable_names if not n.startswith('_')}.issubset(tmpl_vars):
                 self.warn(f'Unknown variables in URI template: {obj}:{prop}:{tmpl}')
@@ -192,12 +193,23 @@ class DatasetValidator:
 #
 # Row validators:
 #
-def valid_references(dataset, _, column, row):  # pylint: disable=C0103,C0116
+def valid_references(
+        dataset: 'Dataset',
+        table: 'Table',
+        column: 'Column',
+        row: dict[str, Any],
+):
     if dataset.sources:
         dataset.sources.validate(row[column.name])
 
 
-def valid_regex(pattern, name, dataset, table, column, row):  # pylint: disable=R0917,R0913
+def valid_regex(  # noqa: PLR0917,PLR0913
+        pattern, name,
+        dataset: 'Dataset',
+        table: 'Table',
+        column: 'Column',
+        row: dict[str, Any],
+):
     """Generic regex validator. Turn into regular validator via functools.partial."""
     assert dataset and table
     value = row[column.name]
@@ -210,7 +222,12 @@ def valid_regex(pattern, name, dataset, table, column, row):  # pylint: disable=
                 raise ValueError(f'invalid {name}: {val} (in {value})')
 
 
-def valid_igt(_, table, column, row):  # pylint: disable=C0103,C0116
+def valid_igt(
+        dataset: 'Dataset',
+        table: 'Table',
+        column: 'Column',
+        row: dict[str, Any],
+):
     word_glosses, words = row[column.name], None
     col = table.get_column('http://cldf.clld.org/v1.0/terms.rdf#analyzedWord')
     if col:
@@ -226,7 +243,12 @@ def valid_igt_tokens(_dataset, _table, column, row):
         raise ValueError('empty word/gloss token: use an ellipsis for unglossed words')
 
 
-def valid_grammaticalityJudgement(dataset, _, column, row):  # pylint: disable=C0103,C0116
+def valid_grammaticalityJudgement(  # noqa: N802
+        dataset: 'Dataset',
+        table: 'Table',
+        column: 'Column',
+        row: dict[str, Any],
+):  # pylint: disable=C0103,C0116
     lid_name = dataset.readonly_column_names.ExampleTable.languageReference[0]
     gc_name = dataset.readonly_column_names.LanguageTable.glottocode[0]
     if row[column.name] is not None:
@@ -235,7 +257,12 @@ def valid_grammaticalityJudgement(dataset, _, column, row):  # pylint: disable=C
             raise ValueError('Glottolog language linked from ungrammatical example')
 
 
-def valid_mediaType(dataset, table, column, row):  # pylint: disable=C0103,C0116
+def valid_mediaType(  # noqa: N802
+        dataset: 'Dataset',
+        table: 'Table',
+        column: 'Column',
+        row: dict[str, Any],
+):
     """Check validity of media types."""
     assert dataset and table
     main, _, _ = row[column.name].partition('/')

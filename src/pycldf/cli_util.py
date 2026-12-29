@@ -4,17 +4,21 @@ Functionality to use in commandline tools which need to access CLDF datasets.
 import argparse
 import urllib.request
 
-from clldutils.clilib import PathType, ParserError
+from clldutils.clilib import ParserError, PathType
 from csvw.utils import is_url
 
-from pycldf import Dataset, Database
+from pycldf import Database, Dataset
 from pycldf.ext import discovery
 
 __all__ = [
-    'add_dataset', 'get_dataset',
-    'UrlOrPathType', 'FlagOrPathType', 'strtobool',
-    'add_database', 'get_database',
+    'FlagOrPathType',
+    'UrlOrPathType',
     'add_catalog_spec',
+    'add_database',
+    'add_dataset',
+    'get_database',
+    'get_dataset',
+    'strtobool',
 ]
 
 

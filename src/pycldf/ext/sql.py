@@ -3,6 +3,7 @@ This module provides a function - :func:`get_database` - to create and use a CLD
 SQLite database.
 """
 from pycldf import Database
+
 from .discovery import get_dataset
 
 __all__ = ['get_database']

@@ -8,6 +8,7 @@ The `pycldf` package adheres to [Semantic Versioning](http://semver.org/spec/v2.
 - Dropped py3.10 support.
 - Switch to pyproject.toml.
 - Switch to linting with ruff.
+- Removed "dunder" metadata attributes.
 
 
 ## [2.2.0] - 2026-11-11

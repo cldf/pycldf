@@ -1,10 +1,10 @@
 """
 Functionality to manipulate URLs.
 """
-from typing import Callable
 import urllib.parse
+from collections.abc import Callable
 
-__all__ = ['update_url', 'sanitize_url', 'url_without_fragment']
+__all__ = ['sanitize_url', 'update_url', 'url_without_fragment']
 
 
 def update_url(

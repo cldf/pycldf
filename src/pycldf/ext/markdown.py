@@ -3,25 +3,25 @@ This module provides tools to build a CLDF Markdown renderer.
 
 For an example, see :class:`FilenameToComponent`.
 """
-import re
-from typing import Optional, Any
-import pathlib
-import warnings
 import collections
-from collections.abc import Mapping
 import dataclasses
+import pathlib
+import re
+import warnings
+from collections.abc import Mapping
+from typing import Any
 
-import yaml
-import jmespath
-import frontmatter
 import clldutils
+import frontmatter
+import jmespath
+import yaml
 from clldutils.markup import MarkdownLink
 
-from pycldf.util import pkg_path, MD_SUFFIX
-from pycldf.urlutil import url_without_fragment
+from pycldf import Dataset, orm
 from pycldf.sources import Source
-from pycldf import Dataset
-from pycldf import orm
+from pycldf.urlutil import url_without_fragment
+from pycldf.util import MD_SUFFIX, pkg_path
+
 from .discovery import get_dataset
 
 __all__ = ['CLDFMarkdownLink', 'CLDFMarkdownText', 'FilenameToComponent']
@@ -47,8 +47,8 @@ class DatasetMapping(Mapping):
     def __init__(self,
                  m1,
                  m2=None,
-                 doc_path: Optional[pathlib.Path] = None,
-                 download_dir: Optional[pathlib.Path] = None):
+                 doc_path: pathlib.Path | None = None,
+                 download_dir: pathlib.Path | None = None):
         """
         :param m1: Mapping of prefixes to datasets (locators).
         :param m2: Mapping of prefixes to datasets (locators) to update `m1`.
@@ -112,7 +112,7 @@ class CLDFMarkdownLink(MarkdownLink):
         return bool(self.fragment_pattern.match(self.parsed_url.fragment))
 
     @property
-    def prefix(self) -> Optional[str]:
+    def prefix(self) -> str | None:
         """
         The dataset prefix associated with a CLDF Markdown link.
         """
@@ -121,7 +121,7 @@ class CLDFMarkdownLink(MarkdownLink):
         return None  # pragma: no cover
 
     @property
-    def table_or_fname(self) -> Optional[str]:
+    def table_or_fname(self) -> str | None:
         """
         The last path component of the URL of a CLDF Markdown link.
         """
@@ -130,7 +130,7 @@ class CLDFMarkdownLink(MarkdownLink):
         return None  # pragma: no cover
 
     def component(
-            self, cldf: None | Dataset | dict[str, Dataset] | DatasetMapping = None) -> str | None:
+            self, cldf: Dataset | dict[str, Dataset] | DatasetMapping | None = None) -> str | None:
         """
         :param cldf: `pycldf.Dataset` instance to which the link refers.
         :return: Name of the CLDF component the link pertains to or `None`.
@@ -139,7 +139,7 @@ class CLDFMarkdownLink(MarkdownLink):
         if cldf is None:
             # If no CLDF dataset is passed as context, we can only detect links using proper
             # component names as path:
-            return name if (name in [SOURCE_COMPONENT, METADATA_COMPONENT] or  # noqa: W504
+            return name if (name in [SOURCE_COMPONENT, METADATA_COMPONENT] or
                             pkg_path('components', name + MD_SUFFIX).exists()) \
                 else None
 
@@ -156,7 +156,7 @@ class CLDFMarkdownLink(MarkdownLink):
             return None
 
     @property
-    def objid(self) -> Optional[str]:
+    def objid(self) -> str | None:
         """
         The identifier of the object referenced by a CLDF Markdown link.
         """
@@ -218,8 +218,8 @@ class CLDFMarkdownText:
     """
     def __init__(self,
                  text: pathlib.Path | str,
-                 dataset_mapping: Optional[str | Dataset | dict] = None,
-                 download_dir: Optional[pathlib.Path] = None):
+                 dataset_mapping: str | Dataset | dict | None = None,
+                 download_dir: pathlib.Path | None = None):
         """
         :param text: CLDF Markdown text either to be read from a path or specified as `str`.
         :param dataset_mapping: Mapping of dataset prefixes to `Dataset` instances. May override \
@@ -292,7 +292,7 @@ class CLDFMarkdownText:
     def render(
             self,
             simple_link_detection: bool = True,
-            markdown_kw: Optional[dict[str, Any]] = None,
+            markdown_kw: dict[str, Any] | None = None,
     ) -> str:
         """
         A markdown string with CLDF Markdown links replaced.

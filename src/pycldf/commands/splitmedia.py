@@ -3,8 +3,8 @@ Split large media files in a dataset into chunks.
 
 The chunks created by `splitmedia` can be recombined using the `catmedia` sub-command.
 """
-import re
 import argparse
+import re
 
 from pycldf.cli_util import add_dataset, get_dataset
 from pycldf.media import MediaTable

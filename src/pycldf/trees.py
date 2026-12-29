@@ -21,17 +21,18 @@ Accessing `Tree` instances associated with a dataset is done using a :class:`Tre
          ├─l3
          └─l4
 """
-from typing import TYPE_CHECKING, Optional
 import pathlib
 from collections.abc import Generator
+from typing import TYPE_CHECKING
 
-from commonnexus import Nexus
 import newick
-from csvw.metadata import Table, Column
+from commonnexus import Nexus
 
-from pycldf.media import MediaTable, File
+from pycldf.media import File, MediaTable
 
 if TYPE_CHECKING:
+    from csvw.metadata import Column, Table  # pragma: no cover
+
     from pycldf import Dataset  # pragma: no cover
     from pycldf.dataset import RowType  # pragma: no cover
     from pycldf.validators import DatasetValidator  # pragma: no cover
@@ -43,13 +44,13 @@ class Tree:
     """
     Represents a tree object as specified in a row of `TreeTable`.
     """
-    description: Optional[str]
-    tree_type: Optional[str]
-    tree_is_rooted: Optional[bool]
-    tree_branch_length_unit: Optional[str]
+    description: str | None
+    tree_type: str | None
+    tree_is_rooted: bool | None
+    tree_branch_length_unit: str | None
 
     def __init__(self, trees: 'TreeTable', row: 'RowType', file: File):
-        self.row: 'RowType' = row
+        self.row: RowType = row
         self.id: str = row[trees.cols['id'].name]
         self.name: str = row[trees.cols['name'].name]
         self.file: File = file
@@ -58,7 +59,7 @@ class Tree:
             setattr(self, attrib, row.get(trees.cols[prop].name) if trees.cols[prop] else None)
         self.trees = trees
 
-    def newick_string(self, d: Optional[pathlib.Path] = None) -> str:
+    def newick_string(self, d: pathlib.Path | None = None) -> str:
         """
         Retrieve the Newick representation of the tree from the associated tree file.
 
@@ -78,7 +79,7 @@ class Tree:
 
         return self.trees.parsed_files[self.file.id][self.name]  # pylint: disable=protected-access
 
-    def newick(self, d: Optional[pathlib.Path] = None, strip_comments: bool = False) -> newick.Node:
+    def newick(self, d: pathlib.Path | None = None, strip_comments: bool = False) -> newick.Node:
         """
         Retrieve a `newick.Node` instance for the tree from the associated tree file.
 
@@ -96,13 +97,13 @@ class TreeTable:
     Container class for a `Dataset`'s TreeTable.
     """
     def __init__(self, ds: 'Dataset'):
-        self.ds: 'Dataset' = ds
+        self.ds: Dataset = ds
         self.component: str = self.__class__.__name__
         self.table: Table = ds[self.component]
         self.media: MediaTable = MediaTable(ds)
-        self.media_rows: dict[str, 'RowType'] = {
+        self.media_rows: dict[str, RowType] = {
             row[self.media.id_col.name]: row for row in ds['MediaTable']}
-        self.cols: dict[str, Optional[Column]] = {
+        self.cols: dict[str, Column | None] = {
             prop: self.ds.get((self.table, prop)) for prop in [
                 'id', 'name', 'description', 'mediaReference',
                 'treeIsRooted', 'treeType', 'treeBranchLengthUnit']}

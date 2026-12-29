@@ -5,9 +5,9 @@ In addition to Python's way of specifying slices as triples of integers (start, 
 allow specification as strings like '1' or '2:5', where the numbers are interpreted as **1-based**
 indices, specifying **inclusive** boundaries. I.e. '2:5' is equivalent to `slice(1:5).`
 """
-from typing import TypeVar
 import itertools
-from collections.abc import Sequence, Iterable
+from collections.abc import Iterable, Sequence
+from typing import TypeVar
 
 __all__ = ['multislice', 'multislice_with_split']
 

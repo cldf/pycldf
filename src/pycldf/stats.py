@@ -1,8 +1,8 @@
 """
 Functionality to compute summary statistics for a Dataset.
 """
-import typing
 import dataclasses
+import typing
 from collections.abc import Generator
 
 from pycldf.terms import TERMS

@@ -2,12 +2,11 @@
 Functionality to manage modules, i.e. `Dataset` subclasses implementing particular CLDF modules.
 """
 import dataclasses
-from typing import Optional, Type
 
 from csvw.metadata import TableGroup
 
 from pycldf.terms import TERMS, term_uri
-from pycldf.util import pkg_path, MD_SUFFIX
+from pycldf.util import MD_SUFFIX, pkg_path
 
 __all__ = ['get_module_impl']
 
@@ -38,14 +37,14 @@ class Module:
         if isinstance(thing, TableGroup):
             return thing.common_props.get('dc:conformsTo') == term_uri(self.id)
         if isinstance(thing, str):
-            return thing == self.fname or thing == self.id  # pylint: disable=R1714
+            return thing in (self.fname, self.id)
         return False
 
 
 _modules = []
 
 
-def get_module_impl(base_class, spec: TableGroup | str) -> Optional[Type]:
+def get_module_impl(base_class, spec: TableGroup | str) -> type | None:
     """
     Returns an implementation (aka Dataset subclass) for a particular CLDF module.
     """
@@ -60,7 +59,7 @@ def get_modules() -> list[Module]:
     """
     We read supported CLDF modules from the default metadata files distributed with `pycldf`.
     """
-    global _modules  # pylint: disable=global-statement
+    global _modules  # noqa: PLW0603
 
     if not _modules:
         for p in pkg_path('modules').glob(f'*{MD_SUFFIX}'):

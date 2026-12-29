@@ -8,12 +8,12 @@ import contextlib
 
 from clldutils import iso_639_3
 
-from pycldf.cli_util import add_catalog_spec, add_dataset, get_dataset, FlagOrPathType
+from pycldf.cli_util import FlagOrPathType, add_catalog_spec, add_dataset, get_dataset
 
 try:
     from cldfcatalog import Catalog
-    from pyglottolog import Glottolog
     from pyconcepticon import Concepticon
+    from pyglottolog import Glottolog
 except ImportError:  # pragma: no cover
     Catalog, Glottolog, Concepticon = None, None, None
 

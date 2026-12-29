@@ -4,7 +4,7 @@ Dump the contents of a SQLite DB according to the metadata of a dataset.
 This allows adding data (i.e. rows) to a dataset within SQLite - maintaining schema
 compatibility via the dataset metadata kept outside.
 """
-from pycldf.cli_util import add_database, get_database, PathType
+from pycldf.cli_util import PathType, add_database, get_database
 
 
 def register(parser):  # pylint: disable=C0116

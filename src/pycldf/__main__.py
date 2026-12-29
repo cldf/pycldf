@@ -1,14 +1,18 @@
 """
 CLI for the `pycldf` pockage.
 """
-import csv
-import sys
-from typing import Optional, Sequence
-import logging
 import contextlib
+import csv
+import logging
+import sys
+from collections.abc import Sequence
 
 from clldutils.clilib import (
-    register_subcommands, get_parser_and_subparsers, ParserError, add_csv_field_size_limit)
+    ParserError,
+    add_csv_field_size_limit,
+    get_parser_and_subparsers,
+    register_subcommands,
+)
 from clldutils.loglib import Logging
 from termcolor import colored
 
@@ -16,11 +20,11 @@ import pycldf.commands
 
 
 def main(
-        args: Sequence[str] = None,
+        args: Sequence[str] | None = None,
         catch_all: bool = False,
-        parsed_args: list = None,
-        log: Optional[logging.Logger] = None,
-) -> Optional[int]:
+        parsed_args: list | None = None,
+        log: logging.Logger | None = None,
+) -> int | None:
     """
     Implements the main command, dispatches to subcommands.
     """

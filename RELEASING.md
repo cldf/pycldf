@@ -1,20 +1,15 @@
 
-Releasing pycldf
-================
+# Releasing pycldf
 
 - Do platform test via tox:
   ```shell
   tox -r
   ```
+  Make sure statement coverage is 100%
 
-- Make sure statement coverage >= 99%
-- Make sure flake8 passes:
+- Make sure `ruff` passes:
   ```shell
-  flake8 src
-  ```
-- Make sure pylint passes with a score >= 9.99:
-  ```shell
-  pylint src
+  ruff check src
   ```
 
 - Make sure the docs render:
@@ -25,8 +20,7 @@ Releasing pycldf
   ```
 
 - Update the version number, by removing the trailing `.dev0` in:
-  - `setup.cfg`
-  - `src/pycldf/__init__.py`
+  - `pyproject.toml`
   - `docs/conf.py`
   - and edit `CHANGELOG.md`
 
@@ -54,8 +48,7 @@ Releasing pycldf
   ```
 
 - Change version for the next release cycle, i.e. incrementing and adding .dev0
-  - `setup.cfg`
-  - `src/pycldf/__init__.py`
+  - `pyproject.toml`
   - `docs/conf.py`
 
 - Commit/push the version change:

@@ -1,27 +1,27 @@
 """
 Functionality to access the metadata about CLDF schema objects encoded in the ontology.
 """
-import re
-import json
-import types
-import pathlib
-import warnings
 import dataclasses
+import json
+import pathlib
+import re
+import types
 import urllib.parse
-from typing import Optional, Callable, Any, TYPE_CHECKING, Literal, get_args
-from collections.abc import Container
+import warnings
+from collections.abc import Callable, Container
+from typing import TYPE_CHECKING, Any, Literal, get_args
 from xml.etree import ElementTree
 
-from csvw.metadata import Column
 from clldutils import jsonlib
+from csvw.metadata import Column
 
-from pycldf.util import pkg_path
 from pycldf.fileutil import PathType
+from pycldf.util import pkg_path
 
 if TYPE_CHECKING:
     from pycldf import Dataset  # pragma: no cover
 
-__all__ = ['term_uri', 'TERMS', 'get_column_names', 'sniff']
+__all__ = ['TERMS', 'get_column_names', 'sniff', 'term_uri']
 
 URL = 'http://cldf.clld.org/v1.0/terms.rdf'
 RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
@@ -35,7 +35,7 @@ CardinalityType = Literal['singlevalued', 'multivalued']
 
 def qname(ns: str, lname: str) -> str:
     """Return a qualified name in ElementTree notation."""
-    return '{%s}%s' % (ns, lname)
+    return f'{{{ns}}}{lname}'
 
 
 @dataclasses.dataclass
@@ -51,8 +51,8 @@ class NameSpec:  # pylint: disable=C0115
 def _get(
         e: ElementTree.Element,
         subelement: NameSpec,
-        attrib: Optional[NameSpec] = None,
-        converter: Optional[Callable[[str], Any]] = None,
+        attrib: NameSpec | None = None,
+        converter: Callable[[str], Any] | None = None,
 ):
     """
     :return: Text content or attribute value of a subelement of e.
@@ -60,10 +60,7 @@ def _get(
     res = None
     subelement = e.find(subelement.qname)
     if subelement is not None:
-        if not attrib:
-            res = subelement.text
-        else:
-            res = subelement.attrib[attrib.qname]
+        res = subelement.text if not attrib else subelement.attrib[attrib.qname]
     if converter and res:
         res = converter(res)
     return res
@@ -75,10 +72,10 @@ class Term:
     name: str
     type: TermType
     element: ElementTree.Element
-    references: Optional[str] = None
-    subtype: Optional[str] = None
-    version: Optional[str] = None
-    cardinality: Optional[CardinalityType] = None
+    references: str | None = None
+    subtype: str | None = None
+    version: str | None = None
+    cardinality: CardinalityType | None = None
 
     def __post_init__(self):
         assert self.type in get_args(TermType)
@@ -95,7 +92,7 @@ class Term:
     @classmethod
     def from_element(cls, e: ElementTree.Element) -> 'Term':
         """Instantiate a Term from an XML element parsed from the ontology."""
-        subClassOf = e.find(qname(RDFS, 'subClassOf'))  # pylint: disable=invalid-name
+        subClassOf = e.find(qname(RDFS, 'subClassOf'))  # noqa: N806
         kw = {
             'name': e.attrib[qname(RDF, 'about')].split('#')[1],
             'version': _get(
@@ -135,7 +132,7 @@ class Term:
                 setattr(col, k, v)
         return col
 
-    def comment(self, one_line=False) -> str:
+    def comment(self, one_line: bool = False) -> str:
         """
         Parse a text comment from the XML element of the ontology.
         """
@@ -160,7 +157,7 @@ class Terms(dict):
     """
     A dict of `Term`s keyed by local names.
     """
-    def __init__(self, path: Optional[PathType] = None):
+    def __init__(self, path: PathType | None = None):
         self._path = path or pkg_path('terms.rdf')
         r = ElementTree.parse(str(self._path)).getroot()
         terms = [Term.from_element(e) for e in r.findall(qname(RDF, 'Property'))]
@@ -197,7 +194,7 @@ class Terms(dict):
         return {k: v for k, v in self.items() if v.subtype == 'component'}
 
 
-def term_uri(name: Term | str, terms: Container[str] = None, ns: str = URL) -> Optional[str]:
+def term_uri(name: Term | str, terms: Container[str] | None = None, ns: str = URL) -> str | None:
     """
     Returns a full term URI associated with `name`.
 
@@ -238,7 +235,7 @@ def get_column_names(
         k: k if use_component_names else k.replace('Table', '').lower() + 's'
         for k in TERMS.components}
     # Seed the result object with component names as attributes and None as value.
-    name_map = types.SimpleNamespace(**{k: None for k in comp_names.values()})
+    name_map = types.SimpleNamespace(**dict.fromkeys(comp_names.values()))
     for term, attr_ in comp_names.items():
         table = dataset.get(term)
         if table:
