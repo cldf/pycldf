@@ -16,13 +16,8 @@ def data():
     return DATA
 
 
-@pytest.fixture(scope='session')
-def csvw3():
-    return packaging.version.parse(csvw.__version__) > packaging.version.parse('2.0.0')
-
-
 @pytest.fixture
-def urlopen(mocker, data, csvw3):
+def urlopen(mocker, data):
     from csvw.utils import GetResponse
 
     def _urlopen(url, **_):

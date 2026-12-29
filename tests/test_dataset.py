@@ -737,14 +737,11 @@ def test_Dataset_validate_missing_table(tmp_path, caplog):
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')
-def test_Dataset_validate_duplicate_columns(data, caplog, csvw3):
+def test_Dataset_validate_duplicate_columns(data, caplog):
     with contextlib.ExitStack() as stack:
-        if csvw3:  # pragma: no cover
-            stack.enter_context(pytest.raises(ValueError))
+        stack.enter_context(pytest.raises(ValueError))
         ds = Dataset.from_metadata(data / 'dataset_with_duplicate_columns' / 'metadata.json')
         ds.validate(log=logging.getLogger(__name__))  # pragma: no cover
-    if not csvw3:  # pragma: no cover
-        assert len(caplog.records) == 2 and all('uplicate' in r.message for r in caplog.records)
 
 
 def test_stats(dataset):
@@ -858,11 +855,9 @@ def test_get_modules():
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')
-def test_iter_datasets(data, tmp_path, csvw3, caplog):
-    assert len(list(iter_datasets(data))) == 12 if csvw3 else 13
-
-    if csvw3:
-        assert 'Reading' in caplog.records[0].msg
+def test_iter_datasets(data, tmp_path, caplog):
+    assert len(list(iter_datasets(data))) == 12
+    assert 'Reading' in caplog.records[0].msg
 
     tmp_path.joinpath('f1').write_text('äöü', encoding='latin1')
     tmp_path.joinpath('f2').write_text('{x', encoding='utf8')

@@ -3,6 +3,13 @@
 The `pycldf` package adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
 
+## Unreleased
+
+- Dropped py3.10 support.
+- Switch to pyproject.toml.
+- Switch to linting with ruff.
+
+
 ## [2.2.0] - 2026-11-11
 
 - Fixed bug where missing words in glossed examples would lead to downstream

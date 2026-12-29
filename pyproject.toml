@@ -1,3 +1,148 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=81.0"]
 build-backend = "setuptools.build_meta"
+
+[project]
+name = "pycldf"
+version = "2.2.1.dev0"
+description = "A python library to read and write CLDF datasets."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [
+    {name = "Robert Forkel", email = "dlce.rdm@eva.mpg.de"}
+]
+keywords = ["csv", "cldf", "tabular-data"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+]
+dependencies = [
+    "python-frontmatter",
+    "csvw>=4.0",
+    "clldutils>=4.0",
+    "uritemplate>=3.0",
+    "python-dateutil",
+    "simplepybtex",
+    "newick",
+    "commonnexus>=1.2.0",
+    "termcolor",
+    "PyYAML",
+    "jmespath",
+]
+
+[project.urls]
+Homepage = "https://github.com/cldf/csvw"
+
+[project.optional-dependencies]
+catalogs = [
+    "cldfcatalog",
+    "pyglottolog>=4.0",
+    "pyconcepticon>=4.0",
+]
+dev = [
+    "ruff",
+    "wheel",
+    "build",
+    "twine",
+]
+test = [
+    "packaging",
+    "cldfcatalog",
+    "pyglottolog",
+    "pyconcepticon",
+    "pytest>=5",
+    "pytest-mock",
+    "pytest-cov",
+    "coverage>=4.2",
+]
+docs = [
+    "Sphinx<7",
+    "sphinx-rtd-theme",
+    "sphinx-autodoc-typehints",
+]
+
+[project.scripts]
+cldf = "pycldf.__main__:main"
+
+[project.entry-points."pycldf_dataset_resolver"]
+local = "pycldf.ext.discovery:LocalResolver"
+generic_url = "pycldf.ext.discovery:GenericUrlResolver"
+github = "pycldf.ext.discovery:GitHubResolver"
+
+[tool.setuptools]
+zip-safe = false
+include-package-data = false
+
+[tool.setuptools.package-data]
+pycldf = [
+    "components/*",
+    "modules/*",
+    "*.rdf",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 100
+exclude = [".tox"]
+
+[tool.ruff.lint]
+select = [
+    "C4",
+    "I",
+    "TC",
+    "RUF",
+    "B",
+    "SIM",
+    "UP",
+    "N",
+    "C90",
+    "PL",
+    "E",
+    "F",
+    "ISC",
+    "PIE",
+    "PTH",
+    "FLY",
+]
+ignore = [
+    "PLW2901",
+    "B028",
+]
+
+[tool.pytest.ini_options]
+minversion = "5.0"
+testpaths = ["tests"]
+addopts = [
+    "--cov",
+]
+
+[tool.coverage.run]
+source = [
+    "pycldf",
+    "tests",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
+[tool.tox]
+requires = ["tox>=4.19"]
+env_list = ["py311", "py312", "py313", "py314", "py315"]
+skip_missing_interpreters = true
+
+[tool.tox.env_run_base]
+extras = ["test"]
+commands = [["pytest", { replace = "posargs", default = [], extend = true }]]

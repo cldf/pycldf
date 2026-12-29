@@ -1,3 +1,0 @@
-include *.md LICENSE
-recursive-include src/pycldf *.rdf
-recursive-include src/pycldf *.json
