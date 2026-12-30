@@ -2,11 +2,15 @@
 Functionality to manage modules, i.e. `Dataset` subclasses implementing particular CLDF modules.
 """
 import dataclasses
+from typing import TYPE_CHECKING
 
 from csvw.metadata import TableGroup
 
 from pycldf.terms import TERMS, term_uri
 from pycldf.util import MD_SUFFIX, pkg_path
+
+if TYPE_CHECKING:
+    from pycldf import Dataset  # pragma: no cover
 
 __all__ = ['get_module_impl']
 
@@ -27,24 +31,21 @@ class Module:
 
     @property
     def id(self) -> str:
-        """
-        The local part of the term URI is interpreted as Module identifier.
-        """
+        """The local part of the term URI is interpreted as Module identifier."""
         return self.uri.split('#')[1]
 
     def match(self, thing: TableGroup | str) -> bool:
         """Check if the module described here matches thing."""
         if isinstance(thing, TableGroup):
             return thing.common_props.get('dc:conformsTo') == term_uri(self.id)
-        if isinstance(thing, str):
-            return thing in (self.fname, self.id)
-        return False
+        assert isinstance(thing, str)
+        return thing in (self.fname, self.id)
 
 
 _modules = []
 
 
-def get_module_impl(base_class, spec: TableGroup | str) -> type | None:
+def get_module_impl(base_class: type['Dataset'], spec: TableGroup | str) -> type | None:
     """
     Returns an implementation (aka Dataset subclass) for a particular CLDF module.
     """

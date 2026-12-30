@@ -55,9 +55,8 @@ class Tree:
         self.name: str = row[trees.cols['name'].name or 'name']
         self.file: File = file
         for prop in ['description', 'treeType', 'treeIsRooted', 'treeBranchLengthUnit']:
-            attrib = ''.join('_' + c.lower() if c.isupper() else c for c in prop)
-            setattr(
-                self, attrib, row.get(trees.cols[prop].name or prop) if trees.cols[prop] else None)
+            att = ''.join('_' + c.lower() if c.isupper() else c for c in prop)
+            setattr(self, att, row.get(trees.cols[prop].name or prop) if trees.cols[prop] else None)
         self.trees = trees
 
     def newick_string(self, d: pathlib.Path | None = None) -> str:

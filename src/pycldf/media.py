@@ -84,7 +84,7 @@ class File:  # pylint: disable=too-many-instance-attributes
             self.url = media.id_col.valueUrl.expand(**row)
         if self.url:
             self.url = anyURI.to_string(self.url)
-            self.parsed_url = urllib.parse.urlparse(self.url)
+            self.parsed_url = urllib.parse.urlparse(self.url or '')
             self.scheme = self.parsed_url.scheme or 'file'
             self.relpath = self.parsed_url.path
             while self.relpath.startswith('/'):
@@ -131,7 +131,7 @@ class File:  # pylint: disable=too-many-instance-attributes
             return Mimetype('text/plain;charset=US-ASCII')
         if self.scheme in ['http', 'https']:
             res = urllib.request.urlopen(  # too lazy to mock with with. pylint: disable=R1732
-                urllib.request.Request(self.url, method="HEAD"))
+                urllib.request.Request(self.url or '', method="HEAD"))
             mt = res.headers.get('Content-Type')
             if mt:
                 return Mimetype(mt)
@@ -172,6 +172,7 @@ class File:  # pylint: disable=too-many-instance-attributes
                 zipcontent = self.url_reader[self.scheme](
                     self.parsed_url, Mimetype('application/zip'))
             if zipcontent:
+                assert isinstance(zipcontent, bytes)
                 with zipfile.ZipFile(io.BytesIO(zipcontent)) as zf:
                     return self.mimetype.read(zf.read(self.path_in_zip))
             return None  # pragma: no cover
@@ -358,6 +359,7 @@ class Mimetype:  # noqa: PLW1641
     def write(self, data: StrOrBytes, p: pathlib.Path | None = None) -> int | StrOrBytes:
         """The mimetype dictates how/if to encode data."""
         res = data.encode(self.encoding) if self.is_text else data
+        assert isinstance(res, bytes)
         return p.write_bytes(res) if p else res
 
 

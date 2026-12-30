@@ -15,8 +15,7 @@ def update_url(url: None, updater: ParseResultModifierType) -> None: ...
 def update_url(url: str | urllib.parse.ParseResult, updater: ParseResultModifierType) -> str: ...
 @overload
 def update_url(
-        url: str | urllib.parse.ParseResult | None,
-        updater: ParseResultModifierType,
+        url: str | urllib.parse.ParseResult | None, updater: ParseResultModifierType,
 ) -> str | None: ...
 
 def update_url(

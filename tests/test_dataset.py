@@ -854,7 +854,8 @@ def test_validators(tmp_path, data, caplog):
 
 
 def test_get_modules():
-    assert not get_modules()[0].match(5)
+    with pytest.raises(AssertionError):
+        get_modules()[0].match(5)
 
 
 @pytest.mark.filterwarnings('ignore::UserWarning')

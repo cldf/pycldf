@@ -196,9 +196,9 @@ class Object:  # pylint: disable=too-many-instance-attributes
         """
         `pycldf.Reference` instances associated with the object.
 
-        >>> obj.references[0].source['title']
-        >>> obj.references[0].fields.title
-        >>> obj.references[0].description  # The "context", typically cited pages
+        >>> self.references[0].source['title']
+        >>> self.references[0].fields.title
+        >>> self.references[0].description  # The "context", typically cited pages
         """
         return DictTuple(
             self.dataset.sources.expand_refs(getattr(self.cldf, 'source', []) or []),
