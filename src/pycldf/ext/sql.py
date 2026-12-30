@@ -2,14 +2,19 @@
 This module provides a function - :func:`get_database` - to create and use a CLDF SQL compliant
 SQLite database.
 """
-from pycldf import Database
+from pycldf import Database, Dataset
 
-from .discovery import get_dataset
+from .discovery import OptPath, get_dataset
 
 __all__ = ['get_database']
 
 
-def get_database(locator, download_dir=None, fname=None, base=None) -> Database:
+def get_database(
+        locator: str,
+        download_dir: OptPath = None,
+        fname: OptPath | str = None,
+        base: OptPath = None,
+) -> Database:
     """
     :param locator: A resolvable dataset locator.
     :param download_dir: Optional path to a directory to download data for remote datasets.
@@ -32,6 +37,8 @@ def get_database(locator, download_dir=None, fname=None, base=None) -> Database:
         >>> triples[0]
         ('Aari', 'Presence/absence of numeral classifiers', 'FALSE')
    """
-    db = Database(get_dataset(locator, download_dir, base=base), fname=fname)
+    ds = get_dataset(locator, download_dir, base=base, get_all=False)
+    assert isinstance(ds, Dataset)
+    db = Database(ds, fname=fname)
     db.write_from_tg()
     return db

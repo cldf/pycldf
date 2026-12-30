@@ -3,14 +3,24 @@ Functionality to manipulate URLs.
 """
 import urllib.parse
 from collections.abc import Callable
+from typing import overload
 
 __all__ = ['sanitize_url', 'update_url', 'url_without_fragment']
+ParseResultModifierType = Callable[[urllib.parse.ParseResult], tuple[str, str, str, str, str]]
 
+
+@overload
+def update_url(url: None, updater: ParseResultModifierType) -> None: ...
+@overload
+def update_url(url: str | urllib.parse.ParseResult, updater: ParseResultModifierType) -> str: ...
+@overload
+def update_url(
+        url: str | urllib.parse.ParseResult | None,
+        updater: ParseResultModifierType,
+) -> str | None: ...
 
 def update_url(
-        url: str | urllib.parse.ParseResult,
-        updater: Callable[[urllib.parse.ParseResult], tuple[str, str, str, str, str]],
-) -> str | None:
+        url: str | urllib.parse.ParseResult | None, updater: ParseResultModifierType) -> str | None:
     """Generic update function for URLs."""
     if url is None:
         return None
@@ -34,4 +44,4 @@ def sanitize_url(url: str) -> str:
 
 def url_without_fragment(url: str | urllib.parse.ParseResult) -> str:
     """Removes fragment from URL."""
-    return update_url(url, lambda u: (u.scheme, u.hostname, u.path, u.query, ''))
+    return update_url(url, lambda u: (u.scheme, u.hostname or '', u.path, u.query, ''))

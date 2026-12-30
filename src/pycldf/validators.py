@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Any
 from clldutils.misc import log_or_raise
 from csvw.metadata import TableGroup, is_url
 
-from pycldf.terms import Terms
+from pycldf.terms import URL, Terms
 from pycldf.util import MD_SUFFIX, iter_uritemplates, pkg_path
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -46,10 +46,10 @@ class DatasetValidator:
     """Some state to simplify running individual validation steps."""
     dataset: 'Dataset'
     success: bool = True
-    terms: Terms = None
+    terms: Terms | None = None
     log: logging.Logger | None = None
-    row_validators: list[tuple[str | None, str, RowValidatorType]] \
-        = dataclasses.field(default_factory=list)
+    row_validators: list[tuple[str | None, str, RowValidatorType]] = dataclasses.field(
+        default_factory=list)
 
     def __post_init__(self):
         self.row_validators.extend(VALIDATORS)
@@ -68,8 +68,7 @@ class DatasetValidator:
 
     def __call__(self) -> bool:
         """Run the full validation."""
-        default_tg = TableGroup.from_file(
-            pkg_path('modules', f'{self.dataset.module}{MD_SUFFIX}'))
+        default_tg = TableGroup.from_file(pkg_path('modules', f'{self.dataset.module}{MD_SUFFIX}'))
         # Make sure, all required tables and columns are present and consistent.
         for default_table in default_tg.tables:
             self._validate_default_objects(default_table)
@@ -173,9 +172,7 @@ class DatasetValidator:
         required_default_cols = {
             c.propertyUrl.uri for c in default_table.tableSchema.columns
             if c.required or c.common_props.get('dc:isRequiredBy')}
-        cols = {
-            c.propertyUrl.uri: c for c in table.tableSchema.columns
-            if c.propertyUrl}
+        cols = {c.propertyUrl.uri: c for c in table.tableSchema.columns if c.propertyUrl}
         table_uri = table.common_props['dc:conformsTo']
         for col in required_default_cols - set(cols.keys()):
             self.fail(f'{table_uri} requires column {col}')
@@ -193,12 +190,7 @@ class DatasetValidator:
 #
 # Row validators:
 #
-def valid_references(
-        dataset: 'Dataset',
-        table: 'Table',
-        column: 'Column',
-        row: dict[str, Any],
-):
+def valid_references(dataset: 'Dataset', _table: 'Table', column: 'Column', row: dict[str, Any]):
     if dataset.sources:
         dataset.sources.validate(row[column.name])
 
@@ -223,13 +215,13 @@ def valid_regex(  # noqa: PLR0917,PLR0913
 
 
 def valid_igt(
-        dataset: 'Dataset',
+        _: 'Dataset',
         table: 'Table',
         column: 'Column',
         row: dict[str, Any],
 ):
     word_glosses, words = row[column.name], None
-    col = table.get_column('http://cldf.clld.org/v1.0/terms.rdf#analyzedWord')
+    col = table.get_column(f'{URL}#analyzedWord')
     if col:
         words = row[col.name]
 
@@ -237,7 +229,7 @@ def valid_igt(
         raise ValueError('number of words and word glosses does not match')
 
 
-def valid_igt_tokens(_dataset, _table, column, row):
+def valid_igt_tokens(_dataset: 'Dataset', _table: 'Table', column: 'Column', row: dict[str, Any]):
     """Reject missing list members while allowing an entirely absent optional field."""
     if row[column.name] and any(token is None for token in row[column.name]):
         raise ValueError('empty word/gloss token: use an ellipsis for unglossed words')
@@ -245,7 +237,7 @@ def valid_igt_tokens(_dataset, _table, column, row):
 
 def valid_grammaticalityJudgement(  # noqa: N802
         dataset: 'Dataset',
-        table: 'Table',
+        _table: 'Table',
         column: 'Column',
         row: dict[str, Any],
 ):  # pylint: disable=C0103,C0116
@@ -270,37 +262,17 @@ def valid_mediaType(  # noqa: N802
         warnings.warn(f'Invalid main part in media type: {main}')
 
 
+def _valid_regex(pattern: str, name: str) -> RowValidatorType:
+    return functools.partial(valid_regex, re.compile(pattern), name)
+
+
 VALIDATORS: list[tuple[None, str, RowValidatorType]] = [
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#iso639P3code',
-        functools.partial(valid_regex, re.compile(r'[a-z]{3}$'), 'ISO 639-3 code')),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#glottocode',
-        functools.partial(valid_regex, re.compile(r'[a-z0-9]{4}[0-9]{4}$'), 'glottocode')),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#gloss',
-        valid_igt),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#gloss',
-        valid_igt_tokens),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#analyzedWord',
-        valid_igt_tokens),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#source',
-        valid_references),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#grammaticalityJudgement',
-        valid_grammaticalityJudgement),
-    (
-        None,
-        'http://cldf.clld.org/v1.0/terms.rdf#mediaType',
-        valid_mediaType),
+    (None, f'{URL}#iso639P3code', _valid_regex(r'[a-z]{3}$', 'ISO 639-3 code')),
+    (None, f'{URL}#glottocode', _valid_regex(r'[a-z0-9]{4}[0-9]{4}$', 'glottocode')),
+    (None, f'{URL}#gloss', valid_igt),
+    (None, f'{URL}#gloss', valid_igt_tokens),
+    (None, f'{URL}#analyzedWord', valid_igt_tokens),
+    (None, f'{URL}#source', valid_references),
+    (None, f'{URL}#grammaticalityJudgement', valid_grammaticalityJudgement),
+    (None, f'{URL}#mediaType', valid_mediaType),
 ]

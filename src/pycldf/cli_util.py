@@ -2,6 +2,7 @@
 Functionality to use in commandline tools which need to access CLDF datasets.
 """
 import argparse
+import pathlib
 import urllib.request
 
 from clldutils.clilib import ParserError, PathType
@@ -46,7 +47,7 @@ class FlagOrPathType(PathType):  # pylint: disable=too-few-public-methods
 
     The boolean can be used to determine whether to download a file from a known location.
     """
-    def __call__(self, string):
+    def __call__(self, string) -> bool | pathlib.Path:  # type: ignore[override]
         try:
             return bool(strtobool(string))
         except ValueError:
@@ -68,7 +69,7 @@ def http_head_status(url: str) -> int:  # pragma: no cover
 
 class UrlOrPathType(PathType):  # pylint: disable=too-few-public-methods
     """Type suitable for argparse arguments, allowing input of URL or local file path."""
-    def __call__(self, string: str) -> str:
+    def __call__(self, string: str) -> str:  # type: ignore[override]
         if is_url(string):
             if self._must_exist:
                 sc = http_head_status(string)
@@ -107,7 +108,9 @@ def get_dataset(args: argparse.Namespace) -> Dataset:
     Uses the dataset specification in `args` to return a corresponding `Dataset` instance.
     """
     try:
-        return discovery.get_dataset(args.dataset, download_dir=args.download_dir)
+        res = discovery.get_dataset(args.dataset, download_dir=args.download_dir)
+        assert isinstance(res, Dataset)
+        return res
     except TypeError as e:  # pragma: no cover
         if 'PathLike' in str(e):
             raise ParserError(

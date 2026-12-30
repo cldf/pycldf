@@ -11,8 +11,8 @@ import re
 import types
 import urllib.parse
 import urllib.request
-from collections.abc import Generator, Iterable
-from typing import Any, Self
+from collections.abc import Container, Generator
+from typing import Any, Self, overload
 
 import csvw
 from clldutils.path import walk
@@ -29,7 +29,7 @@ from pycldf.schemautil import ColSpecType, ColType, TableType, make_column, make
 from pycldf.sliceutil import multislice_with_split
 from pycldf.sources import Source, Sources
 from pycldf.stats import get_table_stats
-from pycldf.terms import TERMS, Terms, get_column_names, sniff, term_uri
+from pycldf.terms import TERMS, URL, Terms, get_column_names, sniff, term_uri
 from pycldf.util import (
     MD_SUFFIX,
     DictTuple,
@@ -131,7 +131,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         :rtype: :class:`~pycldf.dataset.Dataset`
         """
         if is_url(fname):
-            tablegroup = TableGroup.from_url(fname)
+            tablegroup = TableGroup.from_url(str(fname))
         else:
             fname = pathlib.Path(fname)
             if fname.is_dir():
@@ -202,7 +202,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
         """
         if self.tablegroup._fname:  # pylint: disable=W0212
             return self.tablegroup._fname.name  # pylint: disable=W0212
-        return pathlib.Path(urllib.parse.urlparse(self.tablegroup.base).path).name
+        return pathlib.Path(urllib.parse.urlparse(str(self.tablegroup.base)).path).name
 
     @property
     def module(self) -> str:
@@ -296,6 +296,13 @@ class Dataset:  # pylint: disable=too-many-public-methods
                 pass
         return None
 
+    @overload
+    def __getitem__(self, item: TableSpecType) -> csvw.Table: ...
+    @overload
+    def __getitem__(self, item: tuple[TableSpecType, ColType]) -> csvw.Column: ...
+    @overload
+    def __getitem__(self, item: SchemaObjectType) -> csvw.Table | csvw.Column: ...
+
     def __getitem__(self, item: SchemaObjectType) -> csvw.Table | csvw.Column:
         """
         Access to tables and columns.
@@ -376,6 +383,13 @@ class Dataset:  # pylint: disable=too-many-public-methods
         """
         return bool(self.get(item))
 
+    @overload
+    def get(self, item: TableSpecType, default=None) -> csvw.Table | None: ...
+    @overload
+    def get(self, item: tuple[TableSpecType, ColType], default=None) -> csvw.Column | None: ...
+    @overload
+    def get(self, item: SchemaObjectType, default=None) -> csvw.Table | csvw.Column | None: ...
+
     def get(self, item: SchemaObjectType, default=None) -> csvw.Table | csvw.Column | None:
         """
         Acts like `dict.get`.
@@ -401,7 +415,10 @@ class Dataset:  # pylint: disable=too-many-public-methods
         column = self[table, column]
 
         for fk in table.tableSchema.foreignKeys:
-            if len(fk.columnReference) == 1 and fk.columnReference[0] == column.name:
+            if (fk.columnReference
+                    and fk.reference.resource
+                    and len(fk.columnReference) == 1
+                    and fk.columnReference[0] == column.name):
                 return self[fk.reference.resource], \
                     self[fk.reference.resource, fk.reference.columnReference[0]]
         return None
@@ -566,7 +583,8 @@ class Dataset:  # pylint: disable=too-many-public-methods
             t.tableSchema.foreignKeys = [
                 fk for fk in t.tableSchema.foreignKeys
                 if (fk.reference.resource != table.url or
-                    (not {str(c) for c in fk.reference.columnReference}.intersection(cols)))]
+                    (not {str(c) for c in (fk.reference.columnReference or [])}.intersection(cols)))
+            ]
 
         # Remove primary key constraints:
         if (table.tableSchema.primaryKey and
@@ -595,19 +613,21 @@ class Dataset:  # pylint: disable=too-many-public-methods
                 if old != new:
                     setattr(obj, prop, URITemplate(new))
 
-        if col.name in table.tableSchema.primaryKey:
+        if col.name in (table.tableSchema.primaryKey or []):
             table.tableSchema.primaryKey = [
-                name if n == col.name else n for n in table.tableSchema.primaryKey]
+                name if n == col.name else n for n in (table.tableSchema.primaryKey or [])]
 
         for t in self.tables:
             for fk in t.tableSchema.foreignKeys:
-                if fk.reference.resource == table.url and col.name in fk.reference.columnReference:
+                if (fk.reference.resource == table.url
+                        and col.name in (fk.reference.columnReference or [])):
                     fk.reference.columnReference = [
-                        name if n == col.name else n for n in fk.reference.columnReference]
+                        name if n == col.name else n for n in (fk.reference.columnReference or [])]
 
-                if t.url == table.url and col.name in fk.columnReference:
+                if t.url == table.url and col.name in (fk.columnReference or []):
                     # We also need to check the columnReference
-                    fk.columnReference = [name if n == col.name else n for n in fk.columnReference]
+                    fk.columnReference = [
+                        name if n == col.name else n for n in (fk.columnReference or [])]
 
         col.name = name
 
@@ -704,8 +724,9 @@ class Dataset:  # pylint: disable=too-many-public-methods
             if col.datatype and col.datatype.base == datatypes.anyURI.__name__:
                 # If one of the columns in the table explicitly spacifies anyURI as datatype, we
                 # return the value of this column.
+                assert col.name
                 return row[col.name]
-            if str(col.propertyUrl) == 'http://cldf.clld.org/v1.0/terms.rdf#id':
+            if str(col.propertyUrl) == f'{URL}#id':
                 # Otherwise we fall back to looking up the `valueUrl` property on the ID column.
                 id_col = col
         assert id_col, f'no ID column found in table {table}'
@@ -764,7 +785,7 @@ class Dataset:  # pylint: disable=too-many-public-methods
     def write(
             self,
             fname: pathlib.Path | None = None,
-            zipped: Iterable | None = None,
+            zipped: Container[str] | None = None,
             **table_items: list[RowType]
     ) -> pathlib.Path:
         """
@@ -778,11 +799,11 @@ class Dataset:  # pylint: disable=too-many-public-methods
         :param table_items: Mapping of table specifications to lists of row dicts.
         :return: Path of the CLDF metadata file as written to disk.
         """
-        zipped = zipped or set()
+        zipped: Container[str] = zipped or set()
         if self.sources and not self.properties.get('dc:source'):
             self.properties['dc:source'] = 'sources.bib'
         self.write_sources(
-            zipped=self.properties.get('dc:source') in zipped or ('Source' in zipped))
+            zipped=str(self.properties.get('dc:source')) in zipped or ('Source' in zipped))
         for table_type, items in table_items.items():
             table = self[table_type]
             table.common_props['dc:extent'] = table.write(items, _zipped=table_type in zipped)
@@ -867,7 +888,8 @@ class Wordlist(Dataset):
 
     def get_segments(self, row: RowType, table='FormTable') -> list[str]:
         """Retrieve the list of segments of a form."""
-        col = self[table].get_column("http://cldf.clld.org/v1.0/terms.rdf#segments")
+        col = self[table].get_column(f"{URL}#segments")
+        assert col.name
         sounds = row[col.name]
         if isinstance(sounds, str):
             # This may be the case when no morpheme boundaries are provided.
@@ -883,8 +905,8 @@ class Wordlist(Dataset):
         """
         target_row = form or self.get_row('FormTable', cognate['Form_ID'])
         return multislice_with_split(
-            target_row[self['FormTable', "http://cldf.clld.org/v1.0/terms.rdf#segments"].name],
-            cognate[self['CognateTable', "http://cldf.clld.org/v1.0/terms.rdf#segmentSlice"].name],
+            target_row[self['FormTable', f"{URL}#segments"].name or ''],
+            cognate[self['CognateTable', f"{URL}#segmentSlice"].name or ''],
         )
 
 
@@ -897,11 +919,11 @@ class ParallelText(Dataset):
     def get_equivalent(self, functional_equivalent, form=None):
         """Get the forms fulfilling an equivalent function in the texts."""
         slice_col_name = self[
-            'FunctionalEquivalentTable', "http://cldf.clld.org/v1.0/terms.rdf#segmentSlice"].name
-        sequence_col_name = self['FormTable', "http://cldf.clld.org/v1.0/terms.rdf#segments"].name
+            'FunctionalEquivalentTable', f"{URL}#segmentSlice"].name
+        sequence_col_name = self['FormTable', f"{URL}#segments"].name
         target_row = form or self.get_row('FormTable', functional_equivalent['Form_ID'])
         return multislice_with_split(
-            target_row[sequence_col_name], functional_equivalent[slice_col_name])
+            target_row[sequence_col_name or ''], functional_equivalent[slice_col_name])
 
 
 class Dictionary(Dataset):

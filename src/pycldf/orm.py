@@ -49,7 +49,7 @@ import collections
 import decimal
 import functools
 import types
-from typing import TYPE_CHECKING, Any, Optional, Self
+from typing import TYPE_CHECKING, Any, Optional, TypeAlias, Union, overload
 
 import csvw.metadata
 
@@ -62,6 +62,17 @@ if TYPE_CHECKING:
     from pycldf.dataset import RowType  # pragma: no cover
     from pycldf.media import File  # pragma: no cover
 
+
+@overload
+def to_json(s: None) -> None: ...
+@overload
+def to_json(s: dict) -> dict: ...
+@overload
+def to_json(s: list | tuple) -> list: ...
+@overload
+def to_json(s: decimal.Decimal | float | int) -> float | int: ...
+@overload
+def to_json(s: str) -> str: ...
 
 def to_json(s: Any) -> str | float | int | list | dict | None:
     """Converts `s` to an object that can be serialized as JSON."""
@@ -119,8 +130,8 @@ class Object:  # pylint: disable=too-many-instance-attributes
         t = dataset[self.component_name()]
         if t.tableSchema.primaryKey and len(t.tableSchema.primaryKey) == 1:
             self.pk = self.data[dataset[self.component_name()].tableSchema.primaryKey[0]]
-        self.name: str = getattr(self.cldf, 'name', None)
-        self.description: str = getattr(self.cldf, 'description', None)
+        self.name: str | None = getattr(self.cldf, 'name', None)
+        self.description: str | None = getattr(self.cldf, 'description', None)
 
     def __repr__(self):
         return f'<{self.__class__.__module__}.{self.__class__.__name__} id="{self.id}">'
@@ -195,7 +206,7 @@ class Object:  # pylint: disable=too-many-instance-attributes
             multi=True,
         )
 
-    def related(self, relation: str) -> Self | None:
+    def related(self, relation: str) -> Union['Object', None]:
         """
         The CLDF ontology specifies several "reference properties". This method returns the first
         related object specified by such a property.
@@ -240,9 +251,15 @@ class Object:  # pylint: disable=too-many-instance-attributes
         return []
 
 
-class _WithLanguageMixin:
+if TYPE_CHECKING:
+    _MixinBase: TypeAlias = Object
+else:
+    _MixinBase = object
+
+
+class _WithLanguageMixin(_MixinBase):
     @property
-    def language(self) -> Object:  # pylint: disable=C0116
+    def language(self) -> Object | None:  # pylint: disable=C0116
         return self.related('languageReference')
 
     @property
@@ -250,9 +267,9 @@ class _WithLanguageMixin:
         return self.all_related('languageReference')
 
 
-class _WithParameterMixin:
+class _WithParameterMixin(_MixinBase):
     @functools.cached_property
-    def parameter(self) -> Object:  # pylint: disable=C0116
+    def parameter(self) -> Object | None:  # pylint: disable=C0116
         return self.related('parameterReference')
 
     @property
@@ -262,11 +279,11 @@ class _WithParameterMixin:
 
 class Borrowing(Object):  # pylint: disable=C0115
     @property
-    def targetForm(self) -> Object:  # noqa: N802
+    def targetForm(self) -> Object | None:  # noqa: N802
         return self.related('targetFormReference')
 
     @property
-    def sourceForm(self) -> Object:  # noqa: N802
+    def sourceForm(self) -> Object | None:  # noqa: N802
         return self.related('sourceFormReference')
 
 

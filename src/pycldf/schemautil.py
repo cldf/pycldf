@@ -31,7 +31,7 @@ def make_column(spec: ColSpecType) -> Column:
     if isinstance(spec, str):
         if spec in TERMS.by_uri:
             return TERMS.by_uri[spec].to_column()
-        return Column(name=spec, datatype='string')
+        return Column.fromvalue({'name': spec, 'datatype': 'string'})
     if isinstance(spec, dict):
         return Column.fromvalue(spec)
     if isinstance(spec, Column):

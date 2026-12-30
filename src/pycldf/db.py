@@ -218,6 +218,7 @@ class Database(csvw.db.Database):
     ):
         if not table.tableSchema.primaryKey and infer_primary_keys:
             for col in table.tableSchema.columns:
+                assert col.name
                 if col.name.lower() in PRIMARY_KEY_NAMES:
                     table.tableSchema.primaryKey = [col.name]
                     break

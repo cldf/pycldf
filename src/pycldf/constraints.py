@@ -54,7 +54,7 @@ def add_auto_constraints(ds: 'Dataset', component: TableType | None = None):
 
     if not component.tableSchema.primaryKey:
         idcol = component.get_column(term_uri('id'))
-        if idcol:
+        if idcol and idcol.name:
             component.tableSchema.primaryKey = [idcol.name]
 
     _auto_foreign_keys(ds, component)

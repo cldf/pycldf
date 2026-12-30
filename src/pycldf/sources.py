@@ -113,7 +113,7 @@ class Reference:
     A reference connects a piece of data with a `Source`, typically adding some citation context \
     often page numbers, or similar.
     """
-    def __init__(self, source: Source, desc: str | None):
+    def __init__(self, source: Source | str, desc: str | None):
         if desc and ('[' in desc or ']' in desc or ';' in desc):
             raise ValueError(f'invalid ref description: {desc}')
         self.source = source
@@ -126,7 +126,7 @@ class Reference:
 
         .. seealso:: https://github.com/cldf/cldf#sources
         """
-        res = self.source.id if hasattr(self.source, 'id') else self.source
+        res: str = self.source.id if hasattr(self.source, 'id') else self.source
         if self.description:
             res += f'[{self.description}]'
         return res
@@ -177,7 +177,7 @@ class Sources:
     def __len__(self) -> int:
         return len(self._bibdata.entries)
 
-    def __getitem__(self, item: str) -> Source | None:
+    def __getitem__(self, item: str) -> Source:
         try:
             return Source.from_entry(item, self._bibdata.entries[item])
         except KeyError as e:
@@ -191,7 +191,7 @@ class Sources:
         return [f'{ref}' for ref in refs]
 
     @staticmethod
-    def parse(ref: str) -> tuple[str, str]:
+    def parse(ref: str) -> tuple[str, str | None]:
         """
         Parse the string representation of a reference into source ID and context.
 

@@ -51,12 +51,13 @@ class Tree:
 
     def __init__(self, trees: 'TreeTable', row: 'RowType', file: File):
         self.row: RowType = row
-        self.id: str = row[trees.cols['id'].name]
-        self.name: str = row[trees.cols['name'].name]
+        self.id: str = row[trees.cols['id'].name or 'id']
+        self.name: str = row[trees.cols['name'].name or 'name']
         self.file: File = file
         for prop in ['description', 'treeType', 'treeIsRooted', 'treeBranchLengthUnit']:
             attrib = ''.join('_' + c.lower() if c.isupper() else c for c in prop)
-            setattr(self, attrib, row.get(trees.cols[prop].name) if trees.cols[prop] else None)
+            setattr(
+                self, attrib, row.get(trees.cols[prop].name or prop) if trees.cols[prop] else None)
         self.trees = trees
 
     def newick_string(self, d: pathlib.Path | None = None) -> str:
@@ -69,6 +70,7 @@ class Tree:
         """
         if self.file.id not in self.trees.parsed_files:
             content = self.file.read(d=d)
+            assert isinstance(content, str)
             if self.file.mimetype == 'text/x-nh':
                 self.trees.parsed_files[self.file.id] = {  # pylint: disable=protected-access
                     str(index): nwk for index, nwk in enumerate(

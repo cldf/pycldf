@@ -4,7 +4,10 @@ Check the content of a valid CLDF dataset
 
 Column checks:
 """
+import argparse
 import contextlib
+from collections.abc import Callable
+from typing import Any
 
 from clldutils import iso_639_3
 
@@ -84,10 +87,10 @@ def _check_table(ds, table, checkers, args, warn):
 
 class Check:  # pylint: disable=R0903
     """A base class for checks. Initialize with __init__ then run __call__ on each row."""
-    def __init__(self, args):
+    def __init__(self, args: argparse.Namespace):
         self.args = args
 
-    def __call__(self, gc, rowid, warn):
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
         raise NotImplementedError()  # pragma: no cover
 
 
@@ -100,9 +103,9 @@ class Macroarea(Check):  # pylint: disable=R0903
         else:
             self.macroareas = None
 
-    def __call__(self, ma, rowid, warn):
-        if self.macroareas and ma and (ma not in self.macroareas):
-            warn(f'Language {rowid} assigned to invalid macroarea {ma}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if self.macroareas and val and (val not in self.macroareas):
+            warn(f'Language {rowid} assigned to invalid macroarea {val}')
 
 
 class Glottocode(Check):  # pylint: disable=R0903
@@ -119,12 +122,12 @@ class Glottocode(Check):  # pylint: disable=R0903
                         glottolog.language_types['bookkeeping'].pseudo_family_id:
                     self.bookkeeping.add(lang.id)
 
-    def __call__(self, gc, rowid, warn):
-        if self.gcs and gc:
-            if gc in self.bookkeeping:
-                warn(f'Language {rowid} mapped to Bookkeeping languoid {gc}')
-            if gc not in self.gcs:
-                warn(f'Language {rowid} mapped to invalid Glottocode {gc}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if self.gcs and val:
+            if val in self.bookkeeping:
+                warn(f'Language {rowid} mapped to Bookkeeping languoid {val}')
+            if val not in self.gcs:
+                warn(f'Language {rowid} mapped to invalid Glottocode {val}')
 
 
 class ISOCode(Check):  # pylint: disable=R0903
@@ -143,23 +146,23 @@ class ISOCode(Check):  # pylint: disable=R0903
             iso_codes = {r.split('\t')[0] for r in iso_codes.split('\n')}
         self.iso_codes = {r for r in iso_codes if len(r) == 3} if iso_codes else None
 
-    def __call__(self, iso, rowid, warn):
-        if self.iso_codes and iso and (iso not in self.iso_codes):
-            warn(f'Language {rowid} mapped to invalid ISO 639-3 code {iso}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if self.iso_codes and val and (val not in self.iso_codes):
+            warn(f'Language {rowid} mapped to invalid ISO 639-3 code {val}')
 
 
 class Latitude(Check):  # pylint: disable=R0903
     """Is the latitude between -90 and 90?"""
-    def __call__(self, lat, rowid, warn):
-        if lat and not -90 <= lat <= 90:
-            warn(f'Language {rowid} has invalid latitude {lat}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if val and not -90 <= val <= 90:
+            warn(f'Language {rowid} has invalid latitude {val}')
 
 
 class Longitude(Check):  # pylint: disable=R0903
     """Is the longitude between -180 and 180?"""
-    def __call__(self, lon, rowid, warn):
-        if lon and not -180 <= lon <= 180:
-            warn(f'Language {rowid} has invalid longitude {lon}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if val and not -180 <= val <= 180:
+            warn(f'Language {rowid} has invalid longitude {val}')
 
 
 class ConcepticonID(Check):  # pylint: disable=R0903
@@ -172,9 +175,9 @@ class ConcepticonID(Check):  # pylint: disable=R0903
         else:
             self.ids = None
 
-    def __call__(self, cid, rowid, warn):
-        if self.ids and cid and (cid not in self.ids):
-            warn(f'Parameter {rowid} mapped to invalid conceptset ID {cid}')
+    def __call__(self, val: Any, rowid: int, warn: Callable[[str], None]):
+        if self.ids and val and (val not in self.ids):
+            warn(f'Parameter {rowid} mapped to invalid conceptset ID {val}')
 
 
 COLUMN_CHECKERS = {

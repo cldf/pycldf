@@ -2,11 +2,12 @@
 The mixed bag of utility functions and classes of the pycldf package ...
 """
 import collections
+import operator
 import pathlib
 import shutil
 import urllib.parse
 import urllib.request
-from collections.abc import Generator
+from collections.abc import Callable, Generator, Hashable
 from typing import TYPE_CHECKING, Any
 
 from clldutils.path import git_describe
@@ -67,9 +68,10 @@ def iter_uritemplates(table: Table) -> Generator[tuple[Table | Schema | Column, 
     """
     props = ['aboutUrl', 'valueUrl']
     for obj in [table, table.tableSchema, *table.tableSchema.columns]:
+        assert isinstance(obj, (Table, Schema, Column))
         for prop in props:
             tmpl = getattr(obj, prop)
-            if tmpl:
+            if tmpl and isinstance(tmpl, URITemplate):
                 yield obj, prop, tmpl
 
 
@@ -86,15 +88,19 @@ class DictTuple(tuple):
     type `str`, this class can be used to provide convenient access to items in an ordered
     collection of such objects.
     """
-    def __new__(cls, items, **kw):
+    def __new__(cls, items, **kw):  # type: ignore[override]
         return super().__new__(cls, tuple(items))
 
-    def __init__(self, _, key=lambda i: i.id, multi=False):
+    def __init__(  # type: ignore[override]
+            self,
+            _,
+            key: Callable[[Any], Hashable] = operator.attrgetter('id'),
+            multi: bool = False):
         """
         If `key` does not return unique values for all items, you may pass `multi=True` to
         retrieve `list`s of matching items for `l[key]`.
         """
-        self._d = collections.defaultdict(list)
+        self._d: dict[Hashable, list[int]] = collections.defaultdict(list)
         for i, o in enumerate(self):
             self._d[key(o)].append(i)
         self._multi = multi

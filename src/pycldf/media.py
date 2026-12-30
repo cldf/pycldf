@@ -38,6 +38,7 @@ from csvw.datatypes import anyURI
 
 from pycldf import orm
 from pycldf.fileutil import PathType, catfile, splitfile
+from pycldf.terms import URL
 
 if TYPE_CHECKING:  # pragma: no cover
     from csvw.metadata import Column, Table
@@ -66,18 +67,18 @@ class File:  # pylint: disable=too-many-instance-attributes
     """
     def __init__(self, media: 'MediaTable', row: 'RowType'):
         self.row: RowType = row
-        self.id: str = row[media.filename_col.name]
-        self._mimetype: str = row[media.mimetype_col.name]
+        self.id: str = row[media.filename_col.name or '']
+        self._mimetype: str = row[media.mimetype_col.name or '']
         self.url: str | None = None
         self.scheme = None
         self.url_reader = media.url_reader
         self.path_in_zip: str | None \
-            = row.get(media.path_in_zip_col.name) if media.path_in_zip_col else None
+            = row.get(media.path_in_zip_col.name or '') if media.path_in_zip_col else None
         self._dsdir: pathlib.Path = media.ds.directory
 
         if media.url_col:
             # 1. Look for a downloadUrl property:
-            self.url = row[media.url_col.name]
+            self.url = row[media.url_col.name or '']
         elif media.id_col and media.id_col.valueUrl:
             # 2. Expand valueUrl property:
             self.url = media.id_col.valueUrl.expand(**row)
@@ -213,20 +214,17 @@ class MediaTable:  # pylint: disable=too-many-instance-attributes
         self.ds: Dataset = ds
         self.component: str = self.__class__.__name__
         self.table: Table = ds[self.component]
-        self.url_col: Column | None = ds.get(
-            ('MediaTable', 'http://cldf.clld.org/v1.0/terms.rdf#downloadUrl'))
-        self.path_in_zip_col: Column | None = ds.get(
-            (self.component, 'http://cldf.clld.org/v1.0/terms.rdf#pathInZip'))
+        self.url_col: Column | None = ds.get(('MediaTable', f'{URL}#downloadUrl'))
+        self.path_in_zip_col: Column | None = ds.get((self.component, f'{URL}#pathInZip'))
 
         if self.table and not self.url_col:
             for col in self.table.tableSchema.columns:
                 if col.propertyUrl and col.propertyUrl == 'http://www.w3.org/ns/dcat#downloadUrl':
                     self.url_col = col
                     break
-        self.id_col: Column = ds[self.component, 'http://cldf.clld.org/v1.0/terms.rdf#id']
+        self.id_col: Column = ds[self.component, f'{URL}#id']
         self.filename_col: Column = self.id_col
-        self.mimetype_col: Column = ds[
-            self.component, 'http://cldf.clld.org/v1.0/terms.rdf#mediaType']
+        self.mimetype_col: Column = ds[self.component, f'{URL}#mediaType']
 
     @functools.cached_property
     def url_reader(self) -> dict[str, Callable[[urllib.parse.ParseResult, 'Mimetype'], StrOrBytes]]:

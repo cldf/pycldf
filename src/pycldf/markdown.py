@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 from clldutils.misc import slug
 
 from pycldf.fileutil import PathType
+from pycldf.terms import URL
 from pycldf.util import qname2url
 
 if TYPE_CHECKING:  # pragma: no cover
@@ -125,7 +126,7 @@ def _colrow(col: 'Column', fks, pk, ds, rel_path):
         pkcol, table = fks[col.name]
         desc += f'References [{table}::{pkcol}](#table-{slug(table)})'
     elif col.propertyUrl \
-            and col.propertyUrl.uri == "http://cldf.clld.org/v1.0/terms.rdf#source" \
+            and col.propertyUrl.uri == f"{URL}#source" \
             and 'dc:source' in ds.properties:
         desc = (desc + '<br>') if desc else desc
         desc += (f"References [{ds.properties['dc:source']}::BibTeX-key]"
@@ -161,13 +162,13 @@ def _iter_markdown(ds: 'Dataset', path: pathlib.Path, rel_path: str | None = './
     for table in ds.tables:
         fks = {
             fk.columnReference[0]: (fk.reference.columnReference[0], fk.reference.resource.string)
-            for fk in table.tableSchema.foreignKeys if len(fk.columnReference) == 1}
-        src = _existing_fname_in_cldf_dir(ds, table.url.string)
+            for fk in table.tableSchema.foreignKeys if len(fk.columnReference or []) == 1}
+        src = _existing_fname_in_cldf_dir(ds, str(table.url.string))
         table_name = file_link(src) if src else table.url
-        yield f'\n## <a name="table-{slug(table.url.string)}"></a>Table {table_name}\n'
+        yield f'\n## <a name="table-{slug(str(table.url.string))}"></a>Table {table_name}\n'
         yield from _iter_properties(table, rel_path)
         yield '\n### Columns\n'
         yield 'Name/Property | Datatype | Description'
         yield ' --- | --- | --- '
         for col in table.tableSchema.columns:
-            yield _colrow(col, fks, table.tableSchema.primaryKey, ds, rel_path)
+            yield _colrow(col, fks, table.tableSchema.primaryKey or [], ds, rel_path)

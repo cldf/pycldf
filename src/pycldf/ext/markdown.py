@@ -7,11 +7,9 @@ import collections
 import dataclasses
 import pathlib
 import re
-import warnings
 from collections.abc import Mapping
-from typing import Any
+from typing import Any, Self, Union
 
-import clldutils
 import frontmatter
 import jmespath
 import yaml
@@ -22,7 +20,7 @@ from pycldf.sources import Source
 from pycldf.urlutil import url_without_fragment
 from pycldf.util import MD_SUFFIX, pkg_path
 
-from .discovery import get_dataset
+from .discovery import OptPath, get_dataset
 
 __all__ = ['CLDFMarkdownLink', 'CLDFMarkdownText', 'FilenameToComponent']
 
@@ -30,6 +28,8 @@ __all__ = ['CLDFMarkdownLink', 'CLDFMarkdownText', 'FilenameToComponent']
 DATASETS_MAPPING = 'cldf-datasets'
 SOURCE_COMPONENT = 'Source'
 METADATA_COMPONENT = 'Metadata'
+DatasetMappingType = Union['DatasetMapping', Mapping[str | None, Dataset], Dataset, str]
+OptStr = str | None
 
 
 class DatasetMapping(Mapping):
@@ -39,36 +39,36 @@ class DatasetMapping(Mapping):
     key_pattern = re.compile('[a-zA-Z0-9_]+')
 
     @staticmethod
-    def to_dict(o):  # pylint: disable=C0116
+    def to_dict(o: DatasetMappingType):  # pylint: disable=C0116
         if isinstance(o, DatasetMapping):
             return o.m
         return {} if not o else ({None: o} if isinstance(o, (str, Dataset)) else o)
 
-    def __init__(self,
-                 m1,
-                 m2=None,
-                 doc_path: pathlib.Path | None = None,
-                 download_dir: pathlib.Path | None = None):
+    def __init__(
+            self,
+            m1: DatasetMappingType,
+            m2: DatasetMappingType | None = None,
+            doc_path: OptPath = None,
+            download_dir: OptPath = None):
         """
         :param m1: Mapping of prefixes to datasets (locators).
         :param m2: Mapping of prefixes to datasets (locators) to update `m1`.
-        :param doc_path: Path of a CLDF markdown document, relative to which dataset locators are \
+        :param doc_path: Path of a CLDF Markdown document, relative to which dataset locators are \
         to be resolved.
         :param download_dir: Path to an existing directory to which to download datasets \
         (if necessary).
         """
         self.m = self.to_dict(m1)
-        self.m.update(self.to_dict(m2))
+        if m2 is not None:
+            self.m.update(self.to_dict(m2))
         if not all(True if k is None else DatasetMapping.key_pattern.fullmatch(k) for k in self.m):
             raise ValueError('Invalid dataset prefix')
         for k in self.m:
             if not isinstance(self.m[k], Dataset):
                 self.m[k] = get_dataset(self.m[k], download_dir, doc_path)
 
-    def __getitem__(self, prefix: str | None) -> Dataset:
-        """
-        Get a `Dataset` mapped to a prefix.
-        """
+    def __getitem__(self, prefix: OptStr) -> Dataset:
+        """Get a `Dataset` mapped to a prefix."""
         return self.m[prefix]
 
     def __iter__(self):
@@ -94,25 +94,30 @@ class CLDFMarkdownLink(MarkdownLink):
         return url_without_fragment(self.parsed_url)
 
     @staticmethod
-    def format_url(path, objid, prefix=None) -> str:
+    def format_url(path: str, objid: str, prefix: OptStr = None) -> str:
         """Format the HREF value for a CLDF Markdown link."""
-        prefix = '-' + prefix if prefix else ''
-        return f'{path}#cldf{prefix}:{objid}'
+        return f"{path}#cldf{'-' + prefix if prefix else ''}:{objid}"
 
     @classmethod
-    def from_component(cls, comp, objid='__all__', label=None, prefix=None) -> 'CLDFMarkdownLink':
+    def from_component(
+            cls,
+            comp: str,
+            objid: str = '__all__',
+            label: OptStr = None,
+            prefix: OptStr = None,
+    ) -> Self:
         """Create a CLDF Markdown link for an object in a component."""
         return cls(label=label or f'{comp}:{objid}', url=cls.format_url(comp, objid, prefix=prefix))
 
     @property
     def is_cldf_link(self) -> bool:
         """
-        Flag signaling whether the markdown link is indeed referencing a CLDF object.
+        Flag signaling whether the Markdown link is indeed referencing a CLDF object.
         """
         return bool(self.fragment_pattern.match(self.parsed_url.fragment))
 
     @property
-    def prefix(self) -> str | None:
+    def prefix(self) -> OptStr:
         """
         The dataset prefix associated with a CLDF Markdown link.
         """
@@ -121,7 +126,7 @@ class CLDFMarkdownLink(MarkdownLink):
         return None  # pragma: no cover
 
     @property
-    def table_or_fname(self) -> str | None:
+    def table_or_fname(self) -> OptStr:
         """
         The last path component of the URL of a CLDF Markdown link.
         """
@@ -129,8 +134,7 @@ class CLDFMarkdownLink(MarkdownLink):
             return self.parsed_url.path.split('/')[-1]
         return None  # pragma: no cover
 
-    def component(
-            self, cldf: Dataset | dict[str, Dataset] | DatasetMapping | None = None) -> str | None:
+    def component(self, cldf: DatasetMappingType | None = None) -> OptStr:
         """
         :param cldf: `pycldf.Dataset` instance to which the link refers.
         :return: Name of the CLDF component the link pertains to or `None`.
@@ -140,7 +144,7 @@ class CLDFMarkdownLink(MarkdownLink):
             # If no CLDF dataset is passed as context, we can only detect links using proper
             # component names as path:
             return name if (name in [SOURCE_COMPONENT, METADATA_COMPONENT] or
-                            pkg_path('components', name + MD_SUFFIX).exists()) \
+                            pkg_path('components', (name or '') + MD_SUFFIX).exists()) \
                 else None
 
         if isinstance(cldf, (dict, DatasetMapping)):
@@ -151,12 +155,12 @@ class CLDFMarkdownLink(MarkdownLink):
         if name in (cldf.filename, METADATA_COMPONENT):
             return METADATA_COMPONENT
         try:
-            return cldf.get_tabletype(cldf[name])
+            return cldf.get_tabletype(cldf[name or ''])
         except (KeyError, ValueError):
             return None
 
     @property
-    def objid(self) -> str | None:
+    def objid(self) -> OptStr:
         """
         The identifier of the object referenced by a CLDF Markdown link.
         """
@@ -171,21 +175,27 @@ class CLDFMarkdownLink(MarkdownLink):
         """
         return self.objid == '__all__'
 
-    def get_row(self, cldf: Dataset | DatasetMapping) -> dict:
+    def _get_obj_spec(self, cldf:DatasetMappingType) -> tuple[Dataset, str, str]:
+        objid = self.objid
+        assert self.is_cldf_link and objid is not None and (not self.all)
+        ds = DatasetMapping(cldf)[self.prefix]
+        table = self.component(cldf=ds)
+        assert table is not None
+        return ds, table, objid
+
+    def get_row(self, cldf: DatasetMappingType) -> dict:
         """
         Resolve the reference in a CLDF Markdown link to a row (`dict`) in the CLDF `Dataset`.
         """
-        assert self.is_cldf_link and self.objid and (not self.all)
-        ds = DatasetMapping(cldf)[self.prefix]
-        return ds.get_row(self.component(cldf=ds), self.objid)
+        ds, table, objid = self._get_obj_spec(cldf)
+        return ds.get_row(table, objid)
 
     def get_object(self, cldf: Dataset | DatasetMapping) -> orm.Object:
         """
         Resolve the reference in a CLDF Markdown link to an ORM object in the CLDF `Dataset`.
         """
-        assert self.is_cldf_link and self.objid and (not self.all)
-        ds = DatasetMapping(cldf)[self.prefix]
-        return ds.get_object(self.component(cldf=ds), self.objid)
+        ds, table, objid = self._get_obj_spec(cldf)
+        return ds.get_object(table, objid)
 
 
 class CLDFMarkdownText:
@@ -193,7 +203,7 @@ class CLDFMarkdownText:
     A CLDF Markdown document.
 
     Basic CLDF Markdown rendering can be implemented by overwriting the `render_link` method.
-    Then, calling the `render` method will return a markdown string with CLDF Markdown links
+    Then, calling the `render` method will return a Markdown string with CLDF Markdown links
     replaced.
 
     A trivial renderer, replacing each CLDF Markdown link with the link label, would look as
@@ -209,7 +219,7 @@ class CLDFMarkdownText:
 
         assert Renderer('[Example 1](ExampleTable#cldf:ex1)').render() == 'Example 1'
 
-    :ivar text: `str` containing the markdown text (with YAML frontmatter removed).
+    :ivar text: `str` containing the Markdown text (with YAML frontmatter removed).
     :ivar metadata: `dict` of document metadata read from YAML frontmatter.
     :ivar dataset_mapping: :class:`DatasetMapping` instance, linking prefixes used in CLDF \
     Markdown links to :class:`pycldf.Dataset` instances.
@@ -218,8 +228,8 @@ class CLDFMarkdownText:
     """
     def __init__(self,
                  text: pathlib.Path | str,
-                 dataset_mapping: str | Dataset | dict | None = None,
-                 download_dir: pathlib.Path | None = None):
+                 dataset_mapping: DatasetMappingType | None = None,
+                 download_dir: OptPath = None):
         """
         :param text: CLDF Markdown text either to be read from a path or specified as `str`.
         :param dataset_mapping: Mapping of dataset prefixes to `Dataset` instances. May override \
@@ -268,10 +278,10 @@ class CLDFMarkdownText:
         if key == METADATA_COMPONENT:
             if ml.all:
                 return self._datadict[ml.prefix][METADATA_COMPONENT]
-            return jmespath.search(ml.objid, self._datadict[ml.prefix][METADATA_COMPONENT])
+            return jmespath.search(ml.objid or '', self._datadict[ml.prefix][METADATA_COMPONENT])
 
         if key not in self._datadict[ml.prefix]:  # A new type of data is referenced.
-            objs = cldf.objects(comp) if comp else cldf.iter_rows(key, 'id')
+            objs = cldf.objects(comp) if comp else cldf.iter_rows(key or '', 'id')
             self._datadict[ml.prefix][key] = {
                 r.id if isinstance(r, orm.Object) else r['id']: r for r in objs}
         return list(self._datadict[ml.prefix][key].values()) if ml.all \
@@ -295,17 +305,10 @@ class CLDFMarkdownText:
             markdown_kw: dict[str, Any] | None = None,
     ) -> str:
         """
-        A markdown string with CLDF Markdown links replaced.
+        A Markdown string with CLDF Markdown links replaced.
         """
-        if tuple(map(int, clldutils.__version__.split('.')[:2])) < (3, 14):  # pragma: no cover
-            if not simple_link_detection or markdown_kw:
-                warnings.warn(
-                    'Extended markdown link detection is only supported with clldutils>=3.14',
-                    category=UserWarning)
-            kw = {}
-        else:
-            kw = {'simple': simple_link_detection, 'markdown_kw': markdown_kw}
-        return CLDFMarkdownLink.replace(self.text, self._render_link, **kw)
+        return CLDFMarkdownLink.replace(
+            self.text, self._render_link, simple=simple_link_detection, markdown_kw=markdown_kw)
 
 
 class FilenameToComponent(CLDFMarkdownText):

@@ -2,6 +2,7 @@
 Functionality to compute summary statistics for a Dataset.
 """
 import dataclasses
+import pathlib
 import typing
 from collections.abc import Generator
 
@@ -21,7 +22,7 @@ def get_table_stats(ds: 'Dataset', exact: bool = False) -> list[tuple[str, str, 
 @dataclasses.dataclass(frozen=True)
 class TableStats:
     """A bag of attrs"""
-    fname: str
+    fname: str | pathlib.Path
     component: str
     rowcount: int
 
@@ -35,6 +36,6 @@ def _iter_stats(ds: 'Dataset', exact: bool = False) -> Generator[TableStats, Non
             table.url.string,
             dctype or '',
             sum(1 for _ in table) if (exact or 'dc:extent' not in table.common_props)
-            else int(table.common_props.get('dc:extent')))
+            else int(table.common_props.get('dc:extent', 0)))
     if ds.sources:
         yield TableStats(ds.bibname, 'Sources', len(ds.sources))

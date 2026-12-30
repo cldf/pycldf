@@ -29,8 +29,9 @@ from csvw.utils import is_url
 from pycldf import Dataset, iter_datasets, sniff
 from pycldf.urlutil import url_without_fragment
 
-__all__ = ['DatasetResolver', 'get_dataset']
+__all__ = ['DatasetResolver', 'OptPath', 'get_dataset']
 EP = 'pycldf_dataset_resolver'
+OptPath = pathlib.Path | None
 
 _resolvers = []
 
@@ -45,7 +46,7 @@ class DatasetResolver:  # pylint: disable=R0903
     """
     priority = 5
 
-    def __call__(self, loc: str, download_dir: pathlib.Path) -> Dataset | pathlib.Path | None:
+    def __call__(self, loc: str, download_dir: OptPath, **_) -> Dataset | pathlib.Path | None:
         """
         :param loc: URL pointing to a place where datasets are archived.
         :param download_dir: A directory to which resolvers can download data.
@@ -63,11 +64,8 @@ class LocalResolver(DatasetResolver):  # pylint: disable=R0903
     priority = 100
 
     def __call__(
-            self,
-            loc: str,
-            download_dir,
-            base: pathlib.Path | None,
-    ) -> pathlib.Path | None:
+            self, loc: str, download_dir: OptPath, base: pathlib.Path | None = None, **_,
+    ) -> OptPath:
         """
         :return: a local path to a directory
         """
@@ -88,7 +86,7 @@ class GenericUrlResolver(DatasetResolver):  # pylint: disable=R0903
     """
     priority = -1
 
-    def __call__(self, loc, download_dir) -> Dataset | None:
+    def __call__(self, loc: str, download_dir: OptPath, **_) -> Dataset | None:
         if is_url(loc):
             return Dataset.from_metadata(loc)
         return None  # pragma: no cover
@@ -103,7 +101,7 @@ class GitHubResolver(DatasetResolver):  # pylint: disable=R0903
     """
     priority = 3
 
-    def __call__(self, loc, download_dir) -> pathlib.Path | None:
+    def __call__(self, loc: str, download_dir: pathlib.Path, **_) -> OptPath:
         url = urllib.parse.urlparse(loc)
         if url.netloc == 'github.com' and re.search(r'/[v.0-9]+$', url.path):
             comps = url.path.split('/')
@@ -150,7 +148,7 @@ def get_resolvers() -> list[type]:
 
 def _get_dataset(
         locator: DatasetLocator,
-        location: Dataset | pathlib.Path | None,
+        location: Dataset | pathlib.Path,
         get_all: bool = False,
 ) -> Dataset | list[Dataset] | None:
     """Determine whether locator matches location and if so, resolve to a Dataset instance."""
@@ -171,10 +169,9 @@ def _get_dataset(
     return None  # pragma: no cover
 
 
-def get_dataset(locator: str,
-                download_dir: pathlib.Path,
-                base: pathlib.Path | None = None,
-                get_all: bool = False) -> Dataset | list[Dataset]:
+def get_dataset(
+        locator: str, download_dir: OptPath, base: OptPath = None, get_all: bool = False,
+) -> Dataset | list[Dataset]:
     """
     :param locator: Dataset locator as specified in "Dataset discovery".
     :param download_dir: Directory to which to download remote data if necessary.
@@ -184,7 +181,7 @@ def get_dataset(locator: str,
     for resolver in get_resolvers():
         if isinstance(resolver, LocalResolver):
             # Local paths may need to be resolved relative to another path (e.g. the location of
-            # a CLDF markdown document).
+            # a CLDF Markdown document).
             res = resolver(locator.url_without_fragment, download_dir, base)
         else:
             res = resolver(locator.url_without_fragment, download_dir)

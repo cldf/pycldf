@@ -21,7 +21,7 @@ from pycldf.util import pkg_path
 if TYPE_CHECKING:
     from pycldf import Dataset  # pragma: no cover
 
-__all__ = ['TERMS', 'get_column_names', 'sniff', 'term_uri']
+__all__ = ['TERMS', 'URL', 'get_column_names', 'sniff', 'term_uri']
 
 URL = 'http://cldf.clld.org/v1.0/terms.rdf'
 RDF = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#'
@@ -122,10 +122,10 @@ class Term:
 
     def to_column(self) -> Column:
         """Returns a csvw Column instance configured according to the term spec."""
-        col = Column(
-            name=self.csvw_prop('name') or self.element.find(qname(RDFS, 'label')).text,
-            propertyUrl=self.element.attrib[qname(RDF, 'about')],
-            datatype=self.csvw_prop('datatype') or 'string')
+        col = Column.fromvalue({
+            'name': self.csvw_prop('name') or self.element.find(qname(RDFS, 'label')).text,
+            'propertyUrl': self.element.attrib[qname(RDF, 'about')],
+            'datatype': self.csvw_prop('datatype') or 'string'})
         for k in ['separator', 'null', 'valueUrl']:
             v = self.csvw_prop(k)
             if v:
@@ -137,6 +137,8 @@ class Term:
         Parse a text comment from the XML element of the ontology.
         """
         c = self.element.find("{http://www.w3.org/2000/01/rdf-schema#}comment")
+        if c is None:
+            return ''  # pragma: no cover
         try:
             xml = ElementTree.tostring(c, default_namespace='http://www.w3.org/1999/xhtml')
         except (ValueError, TypeError):

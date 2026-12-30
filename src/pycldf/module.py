@@ -19,7 +19,7 @@ class Module:
     .. seealso:: https://github.com/cldf/cldf/blob/master/README.md#cldf-modules
     """
     uri: str
-    fname: str
+    fname: str | None
 
     def __post_init__(self):
         if self.uri not in {t.uri for t in TERMS.classes.values()}:
@@ -66,7 +66,7 @@ def get_modules() -> list[Module]:
             tg = TableGroup.from_file(p)
             mod = Module(
                 tg.common_props['dc:conformsTo'],
-                tg.tables[0].url.string if tg.tables else None)
+                str(tg.tables[0].url.string) if tg.tables else None)
             _modules.append(mod)
         # prefer Wordlist over ParallelText (forms.csv)
         _modules = sorted(

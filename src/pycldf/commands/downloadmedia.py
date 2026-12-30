@@ -7,6 +7,7 @@ from clldutils.clilib import PathType
 
 from pycldf.cli_util import add_dataset, get_dataset
 from pycldf.media import MediaTable
+from pycldf.terms import URL
 
 
 def register(parser):  # pylint: disable=C0116
@@ -34,8 +35,7 @@ def run(args):  # pylint: disable=C0116
         filters.append((col, substring))
     media_table = MediaTable(get_dataset(args))
     if args.use_form_id:
-        media_table.filename_col = media_table.ds[
-            media_table.component, 'http://cldf.clld.org/v1.0/terms.rdf#formReference']
+        media_table.filename_col = media_table.ds[media_table.component, f'{URL}#formReference']
     for item in media_table:
         if all(substring in item[col] for col, substring in filters):
             item.save(args.output)
