@@ -75,29 +75,32 @@ def test_column_names(ds_wl):
         cn.forms.unknown_property
 
 
-def test_provenance(ds, tmp_path):
+def test_provenance(ds):
     ds.add_provenance(wasDerivedFrom=[GitRepository('http://u:p@example.org'), 'other'])
-    assert ds.properties['prov:wasDerivedFrom'][0]['rdf:about'] == 'http://example.org'
-
+    assert ds.properties['prov:wasDerivedFrom'][0]['rdf:about'] == 'http://example.org', 'URLs are not sanitized'
     ds.add_provenance(wasDerivedFrom='abc')
     assert len(ds.properties['prov:wasDerivedFrom']) == 3
-    
-    ds.tablegroup.common_props = {}
+
+
+def test_provenance_2(ds, tmp_path):
     ds.add_provenance(wasDerivedFrom='abc')
     ds.add_provenance(wasDerivedFrom='abc')
-    assert len(ds.properties['prov:wasDerivedFrom']) == 1
+    assert len(ds.properties['prov:wasDerivedFrom']) == 1, 'Missing deduplication'
     ds.add_provenance(wasDerivedFrom='xyz')
     assert len(ds.properties['prov:wasDerivedFrom']) == 2
 
-    ds.tablegroup.common_props = {}
+
+def test_provenance_3(ds):
     ds.add_provenance(wasDerivedFrom=GitRepository('http://example.org'))
     assert ds.properties['prov:wasDerivedFrom']['rdf:about'] == 'http://example.org'
 
-    ds.tablegroup.common_props = {}
+
+def test_provenance_4(ds):
     ds.add_provenance(wasDerivedFrom=GitRepository('http://example.org', version='v1'))
     assert ds.properties['prov:wasDerivedFrom']['dc:created'] == 'v1'
 
-    ds.tablegroup.common_props = {}
+
+def test_provenance_5(ds, tmp_path):
     ds.add_provenance(wasDerivedFrom=GitRepository('http://example.org', clone=tmp_path))
     assert ds.properties['prov:wasDerivedFrom']['dc:created']
 

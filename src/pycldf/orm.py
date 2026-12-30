@@ -252,7 +252,7 @@ class Object:  # pylint: disable=too-many-instance-attributes
 
 
 if TYPE_CHECKING:
-    _MixinBase: TypeAlias = Object
+    _MixinBase: TypeAlias = Object  # pragma: no cover
 else:
     _MixinBase = object
 

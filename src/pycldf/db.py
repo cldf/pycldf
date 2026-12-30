@@ -402,9 +402,9 @@ def query(  # noqa: PLR0913,PLR0917
         conn: sqlite3.Connection,
         sql: str,
         params=None,
-        functions: list[Callable] | None = None,
-        aggregates: list[AggregateClass] | None = None,
-        collations: list[Callable] | None = None,
+        functions: list[Callable | tuple[str, Callable]] | None = None,
+        aggregates: list[AggregateClass | tuple[str, AggregateClass]] | None = None,
+        collations: list[Callable | tuple[str, Callable]] | None = None,
 ) -> list[Any]:
     """
     Note: Passing lambdas or functools.partial objects as function requires passing an explicit name

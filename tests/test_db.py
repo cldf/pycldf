@@ -18,48 +18,39 @@ def ds_sd(tmp_path):
     return StructureDataset.in_dir(tmp_path)
 
 
-@pytest.fixture
-def conn():
-    con = sqlite3.connect(":memory:")
-    cur = con.execute("CREATE TABLE test(x, y)")
-    values = [
-        ("a", 4),
-        ("b", 5),
-        ("c", 3),
-        ("d", 8),
-        ("e", 1),
-    ]
-    cur.executemany("INSERT INTO test VALUES(?, ?)", values)
-    yield con
-    con.close()
+class TestQuery:
+    @pytest.fixture
+    def conn(self):
+        con = sqlite3.connect(":memory:")
+        cur = con.execute("CREATE TABLE test(x, y)")
+        values = [
+            ("a", 4),
+            ("b", 5),
+            ("c", 3),
+            ("d", 8),
+            ("e", 1),
+        ]
+        cur.executemany("INSERT INTO test VALUES(?, ?)", values)
+        yield con
+        con.close()
 
-
-def test_query(conn):
+    @staticmethod
     def double(x):
         return x + x
 
-    res = list(query(conn, "SELECT double(x) FROM test", functions=[double]))
-    assert res[0][0] == 'aa'
-
-    res = list(query(conn, "SELECT doppel(y) FROM test", functions=[('doppel', double)]))
-    assert res[0][0] == 8
-
     class strsum:
         def __init__(self):
-            self.res = ''
+            self.res = None
 
         def step(self, value):
+            if self.res is None:
+                self.res = '' if isinstance(value, str) else 0
             self.res += value
 
         def finalize(self):
             return self.res
 
-    res = list(query(conn, "SELECT strsum(x) FROM test", aggregates=[strsum]))
-    assert res[0][0] == 'abcde'
-
-    res = list(query(conn, "SELECT concat(x) FROM test", aggregates=[('concat', strsum)]))
-    assert res[0][0] == 'abcde'
-
+    @staticmethod
     def mysort(x, y):
         order = 'cdbae'
         ox = order.index(x)
@@ -70,13 +61,21 @@ def test_query(conn):
             return -1
         return 1
 
-    res = list(query(conn, "SELECT x FROM test ORDER BY x COLLATE mysort", collations=[mysort]))
-    assert res[0][0] == 'c'
-
-    res = list(query(conn,
-                     "SELECT x FROM test ORDER BY x COLLATE my",
-                     collations=[('my', mysort)]))
-    assert res[0][0] == 'c'
+    @pytest.mark.parametrize(
+        'sql,fn,agg,coll,expected',
+        [
+            ("SELECT double(x) FROM test", [double], [], [], 'aa'),
+            ("SELECT doppel(y) FROM test", [('doppel', double)], [], [], 8),
+            ("SELECT strsum(x) FROM test", [], [strsum], [], 'abcde'),
+            ("SELECT concat(x) FROM test", [], [('concat', strsum)], [], 'abcde'),
+            ("SELECT strsum(y) FROM test", [], [strsum], [], 21),
+            ("SELECT x FROM test ORDER BY x COLLATE mysort", [], [], [mysort], 'c'),
+            ("SELECT x FROM test ORDER BY x COLLATE my", [], [], [('my', mysort)], 'c'),
+        ]
+    )
+    def test_query(self, conn, sql, fn, agg, coll, expected):
+        res = list(query(conn, sql, functions=fn, aggregates=agg, collations=coll))
+        assert res[0][0] == expected
 
 
 def test_db_geocoords():
@@ -181,6 +180,7 @@ def test_db_write_tables_with_fks(md):
         't1.csv': [dict(ID='1', Name='Name')],
         't2.csv': [dict(ID='1', T1_ID=['1'])],
     })
+
     with pytest.raises(AssertionError):
         _ = Database(ds, fname=md.parent / 'db.sqlite')
 
